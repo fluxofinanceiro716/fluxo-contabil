@@ -297,6 +297,28 @@ textarea.form-input{resize:vertical;min-height:80px;}
   td,th{padding:8px 10px;}
 }
 #overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:99;}
+
+/* CHAT IA */
+#chat-ia-fab{position:fixed;bottom:24px;right:24px;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.35);z-index:150;font-size:26px;transition:transform var(--transition);}
+#chat-ia-fab:hover{transform:scale(1.06);}
+#chat-ia-panel{position:fixed;bottom:92px;right:24px;width:380px;max-width:calc(100vw - 32px);height:520px;max-height:calc(100vh - 140px);background:var(--bg2);border:1px solid var(--border);border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.45);display:none;flex-direction:column;overflow:hidden;z-index:150;}
+#chat-ia-panel.open{display:flex;}
+.chat-ia-header{padding:14px 16px;background:var(--bg3);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;}
+.chat-ia-header-title{font-weight:700;font-size:14px;flex:1;}
+.chat-ia-messages{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;}
+.chat-ia-msg{max-width:85%;padding:9px 13px;border-radius:12px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;}
+.chat-ia-msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:3px;}
+.chat-ia-msg.ai{align-self:flex-start;background:var(--bg3);color:var(--text);border-bottom-left-radius:3px;}
+.chat-ia-msg.ai.loading{color:var(--text3);font-style:italic;}
+.chat-ia-input-bar{padding:10px;border-top:1px solid var(--border);display:flex;gap:8px;background:var(--bg2);}
+.chat-ia-input-bar textarea{flex:1;resize:none;background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:9px 12px;color:var(--text);font-size:13px;font-family:var(--font);max-height:80px;}
+.chat-ia-input-bar textarea:focus{outline:none;border-color:var(--accent);}
+.chat-ia-send-btn{width:38px;height:38px;border-radius:10px;background:var(--accent);color:#fff;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.chat-ia-send-btn:disabled{opacity:0.5;cursor:default;}
+@media (max-width:480px){
+  #chat-ia-panel{right:8px;bottom:80px;width:calc(100vw - 16px);}
+  #chat-ia-fab{right:16px;bottom:16px;}
+}
 ::-webkit-scrollbar{width:5px;height:5px;}
 ::-webkit-scrollbar-track{background:transparent;}
 ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
@@ -808,6 +830,22 @@ textarea.form-input{resize:vertical;min-height:80px;}
   </div>
 </div>
 
+<!-- CHAT IA (respostas rápidas, sem API externa) -->
+<div id="chat-ia-fab" onclick="toggleChatIA()" title="Assistente Fluxo Contábil" style="display:none">💬</div>
+<div id="chat-ia-panel">
+  <div class="chat-ia-header">
+    <div style="font-size:20px">🤖</div>
+    <div class="chat-ia-header-title">Assistente Fluxo Contábil</div>
+    <button class="btn btn-secondary btn-sm btn-icon" onclick="toggleChatIA()">✕</button>
+  </div>
+  <div class="chat-ia-messages" id="chat-ia-messages"></div>
+  <div style="padding:8px 10px 0;display:flex;gap:6px;flex-wrap:wrap" id="chat-ia-quick"></div>
+  <div class="chat-ia-input-bar">
+    <textarea id="chat-ia-input" rows="1" placeholder="Pergunte algo... ex: quem está atrasado?" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviarChatIA();}"></textarea>
+    <button class="chat-ia-send-btn" onclick="enviarChatIA()">➤</button>
+  </div>
+</div>
+
 <script>
 // ============================================================
 // CONSTANTS
@@ -1132,6 +1170,7 @@ async function doLogin() {
 
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='flex';
+  document.getElementById('chat-ia-fab').style.display='flex';
   await loadDB();
   await carregarEmpresa();
   atualizarUserCard();
@@ -1139,9 +1178,9 @@ async function doLogin() {
   renderPage('dashboard');
   updateBadges();
   setTimeout(() => {
-    const atrasados = getAtrasados();
-    if (atrasados.length > 0) {
-      showToast(`⚠️ Você tem ${atrasados.length} obrigação(ões) atrasada(s)!`, 'warning');
+    const nAlertas = getImpostosVencendoEm(1).length + getHonorariosVencendoEm(3).length;
+    if (nAlertas > 0) {
+      showToast(`🔔 Você tem ${nAlertas} alerta(s) pendente(s)!`, 'warning');
     }
     if (!dadosEmpresa) {
       showToast('⚠️ Cadastre os dados da sua empresa em "Minha Empresa"!', 'warning');
@@ -1157,6 +1196,10 @@ function doLogout() {
     // Mostra botão WhatsApp novamente na tela de login
     const waBtn = document.getElementById('wa-login-btn');
     if (waBtn) { waBtn.style.display='flex'; waBtn.style.animation=''; }
+    // Esconde o chat de IA
+    document.getElementById('chat-ia-fab').style.display='none';
+    document.getElementById('chat-ia-panel').classList.remove('open');
+    chatIaAberto = false;
   });
 }
 
@@ -1180,7 +1223,7 @@ function goPage(page, navEl) {
   if (navEl) {
     navEl.classList.add('active');
   } else {
-    const map = {dashboard:0,clientes:1,obrigacoes:2,'cobranca-honorarios':2,'cobranca-xml':2,'entregar-impostos':2,honorarios:3,'acesso-rapido':4,'emissao-nota':4,alertas:5,relatorios:6};
+    const map = {dashboard:0,clientes:1,obrigacoes:2,'cobranca-honorarios':2,'cobranca-xml':2,'entregar-impostos':2,parcelamento:2,honorarios:3,'acesso-rapido':4,'emissao-nota':4,alertas:5,relatorios:6};
     const btns = document.querySelectorAll('.nav-btn');
     if (btns[map[page]]) btns[map[page]].classList.add('active');
   }
@@ -1200,6 +1243,7 @@ async function renderPage(page) {
     case 'cobranca-honorarios': div.innerHTML = renderCobrancaHonorarios(); break;
     case 'cobranca-xml':        div.innerHTML = renderCobrancaXml(); break;
     case 'entregar-impostos':   div.innerHTML = renderEntregarImpostos(); break;
+    case 'parcelamento':        div.innerHTML = renderParcelamento(); break;
     case 'honorarios':      div.innerHTML = renderHonorarios(); break;
     case 'acesso-rapido':   div.innerHTML = renderAcessoRapido(); break;
     case 'emissao-nota':    div.innerHTML = renderEmissaoNota(); break;
@@ -1833,7 +1877,8 @@ function renderObrigacoes() {
     </div>
   </div>
   ${renderCardCobrancaXml()}
-  ${renderCardEntregarImpostos()}`;
+  ${renderCardEntregarImpostos()}
+  ${renderCardParcelamento()}`;
 }
 
 function calcXmlResumo() {
@@ -2019,6 +2064,120 @@ function renderEntregarImpostos() {
   <div class="card">
     <div class="card-body" style="padding:0">
       ${atual.list.length ? atual.list.map(atual.row).join('') : `<div class="empty" style="padding:24px"><div class="empty-icon">🧾</div><div class="empty-text">${atual.empty}</div></div>`}
+    </div>
+  </div>`;
+}
+
+// ============================================================
+// PARCELAMENTO
+// ============================================================
+let xParcAno = new Date().getFullYear();
+let xParcMes = new Date().getMonth();
+let xParcTab = 'pendentes';
+
+function calcParcelamentoResumo(ano, mes) {
+  const mesRef = MESES[mes] + '/' + ano;
+  const registros = DB.impostosCustom.filter(i => (i.nome||'').toLowerCase().includes('parcelamento'));
+  const linhas = registros.map(imposto => {
+    const c = DB.clientes.find(cl => cl.id === imposto.clienteId);
+    if (!c || c.status !== 'Ativo') return null;
+    const tipoEntrega = 'parc-' + imposto.id;
+    const entrega = (DB.entregasImpostos||[]).find(e => e.clienteId===c.id && e.ref===mesRef && e.tipo===tipoEntrega);
+    return { c, imposto, entrega, tipoEntrega };
+  }).filter(Boolean).sort((a,b) => a.c.nome.localeCompare(b.c.nome));
+
+  return {
+    mesRef,
+    pendentes: linhas.filter(l => !l.entrega),
+    entregues: linhas.filter(l => l.entrega)
+  };
+}
+
+function renderCardParcelamento() {
+  const hoje = new Date();
+  const { pendentes } = calcParcelamentoResumo(hoje.getFullYear(), hoje.getMonth());
+  return `
+  <div class="card" style="cursor:pointer;margin-top:14px" onclick="goPage('parcelamento', document.getElementById('nav-obrig'))">
+    <div class="card-body" style="display:flex;align-items:center;gap:14px;padding:16px">
+      <div style="width:42px;height:42px;border-radius:10px;background:var(--purple-bg);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">📆</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:700;font-size:15px">Parcelamento</div>
+        <div style="font-size:12px;color:var(--text3);margin-top:2px">${pendentes.length ? `${pendentes.length} parcelamento(s) pendente(s) este mês` : 'Nenhum parcelamento pendente'}</div>
+      </div>
+      ${pendentes.length ? `<span class="badge badge-yellow">${pendentes.length}</span>` : `<span class="badge badge-green">Em dia</span>`}
+      <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color:var(--text3);flex-shrink:0"><polyline points="9 18 15 12 9 6" stroke-width="2"/></svg>
+    </div>
+  </div>`;
+}
+
+function selecionarMesParc(ano, mes) {
+  xParcAno = ano; xParcMes = mes; xParcTab = 'pendentes';
+  renderPage(currentPage);
+}
+
+function mudarAnoParc(delta) {
+  xParcAno += delta;
+  renderPage(currentPage);
+}
+
+function selecionarTabParc(tab) {
+  xParcTab = tab;
+  renderPage(currentPage);
+}
+
+function renderCalendarioParc() {
+  const hoje = new Date();
+  const meses = MESES.map((nome, i) => {
+    const sel = i===xParcMes;
+    const atual = i===hoje.getMonth() && xParcAno===hoje.getFullYear();
+    return `<button onclick="selecionarMesParc(${xParcAno},${i})"
+      style="padding:10px 4px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid ${sel?'var(--accent)':'var(--border)'};background:${sel?'var(--accent-glow)':'var(--bg3)'};color:${sel?'var(--accent2)':'var(--text2)'};position:relative">
+      ${nome.slice(0,3)}${atual?`<span style="position:absolute;top:3px;right:5px;width:5px;height:5px;border-radius:50%;background:var(--green)"></span>`:''}
+    </button>`;
+  }).join('');
+  return `
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+    <button class="btn btn-secondary btn-sm btn-icon" onclick="mudarAnoParc(-1)">‹</button>
+    <div style="font-weight:700;font-size:15px">${xParcAno}</div>
+    <button class="btn btn-secondary btn-sm btn-icon" onclick="mudarAnoParc(1)">›</button>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:18px">${meses}</div>`;
+}
+
+function renderParcelamento() {
+  const { mesRef, pendentes, entregues } = calcParcelamentoResumo(xParcAno, xParcMes);
+
+  const row = ({c,imposto,entrega,tipoEntrega}) => `<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap">
+      <div style="flex:1;min-width:180px">
+        <div style="font-weight:600;font-size:14px;cursor:pointer" onclick="openClienteDetail('${c.id}','impostos')">${c.nome}</div>
+        <div style="font-size:12px;color:var(--text3);margin-top:2px">${imposto.nome}${entrega?` · Entregue em ${new Date(entrega.entregueEm+'T12:00').toLocaleDateString('pt-BR')}`:''}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0;margin-left:auto">
+        ${entrega ? `<button class="btn btn-secondary btn-sm" onclick="desfazerImpostoEntregue('${entrega.id}')">↺ Pendente</button>` : `<button class="btn btn-success btn-sm" onclick="marcarImpostoEntregue('${c.id}','${tipoEntrega}')">✓ Entregue</button>`}
+      </div>
+    </div>`;
+
+  const tabData = {
+    pendentes: { list: pendentes, empty: 'Nenhum parcelamento pendente neste mês' },
+    entregues: { list: entregues, empty: 'Nenhum parcelamento entregue ainda este mês' }
+  };
+  const atual = tabData[xParcTab];
+  const tabBtn = (key,label,count) => `<button onclick="selecionarTabParc('${key}')" class="tab-btn ${xParcTab===key?'active':''}" style="display:flex;align-items:center;justify-content:center;gap:6px">${label}${count?`<span class="badge badge-blue" style="padding:1px 7px">${count}</span>`:''}</button>`;
+
+  return `
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
+    <button class="btn btn-secondary btn-sm" onclick="goPage('obrigacoes', document.getElementById('nav-obrig'))">← Voltar</button>
+    <div style="font-size:18px;font-weight:700">📆 Parcelamento</div>
+  </div>
+  ${renderCalendarioParc()}
+  <div style="font-size:13px;color:var(--text3);margin-bottom:12px">Referência: <strong>${mesRef}</strong></div>
+  <div class="tabs">
+    ${tabBtn('pendentes','Pendentes',pendentes.length)}
+    ${tabBtn('entregues','Entregues',entregues.length)}
+  </div>
+  <div class="card">
+    <div class="card-body" style="padding:0">
+      ${atual.list.length ? atual.list.map(row).join('') : `<div class="empty" style="padding:24px"><div class="empty-icon">📆</div><div class="empty-text">${atual.empty}</div></div>`}
     </div>
   </div>`;
 }
@@ -3666,6 +3825,7 @@ window.addEventListener('load', async () => {
   if (session) {
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('app').style.display = 'flex';
+    document.getElementById('chat-ia-fab').style.display = 'flex';
     // Esconde botão WhatsApp da tela de login
     const waBtn = document.getElementById('wa-login-btn');
     if (waBtn) waBtn.style.display = 'none';
@@ -3676,8 +3836,8 @@ window.addEventListener('load', async () => {
     renderPage('dashboard');
     updateBadges();
     setTimeout(() => {
-      const atrasados = getAtrasados();
-      if (atrasados.length > 0) showToast(`⚠️ Você tem ${atrasados.length} obrigação(ões) atrasada(s)!`, 'warning');
+      const nAlertas = getImpostosVencendoEm(1).length + getHonorariosVencendoEm(3).length;
+      if (nAlertas > 0) showToast(`🔔 Você tem ${nAlertas} alerta(s) pendente(s)!`, 'warning');
       if (!dadosEmpresa) showToast('⚠️ Cadastre os dados da sua empresa em "Minha Empresa"!', 'warning');
     }, 800);
   }
@@ -3788,6 +3948,123 @@ function excluirArquivo(arquivoId, storagePath) {
 document.getElementById('login-user').addEventListener('keydown', e => { if (e.key==='Enter') document.getElementById('login-pass').focus(); });
 document.getElementById('login-pass').addEventListener('keydown', e => { if (e.key==='Enter') doLogin(); });
 document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', function(e) { if (e.target===this) this.classList.remove('open'); }));
+
+// ============================================================
+// CHAT DE RESPOSTAS RÁPIDAS (sem IA externa — lê os dados do app)
+// ============================================================
+let chatIaAberto = false;
+let chatIaIniciado = false;
+
+function toggleChatIA() {
+  chatIaAberto = !chatIaAberto;
+  document.getElementById('chat-ia-panel').classList.toggle('open', chatIaAberto);
+  if (chatIaAberto && !chatIaIniciado) {
+    chatIaIniciado = true;
+    adicionarMensagemChat('Oi! Eu sou o assistente do Fluxo Contábil 👋\nPosso te contar rapidinho sobre honorários, impostos e XML pendentes. Escolha uma opção abaixo ou digite sua pergunta.', 'ai');
+    renderChatIAQuickReplies();
+  }
+}
+
+function renderChatIAQuickReplies() {
+  const opcoes = [
+    { label: '💰 Total a receber', texto: 'quanto falta receber de honorário' },
+    { label: '⏰ Honorários atrasados', texto: 'quem está atrasado com honorário' },
+    { label: '🧾 Impostos pendentes', texto: 'quais impostos estão pendentes' },
+    { label: '🗂️ XML pendente', texto: 'xml pendente' },
+    { label: '👥 Clientes ativos', texto: 'quantos clientes ativos' },
+  ];
+  document.getElementById('chat-ia-quick').innerHTML = opcoes.map(o =>
+    `<button class="btn btn-secondary btn-sm" onclick="enviarChatIA('${o.texto}')">${o.label}</button>`
+  ).join('');
+}
+
+function normalizarTexto(t) {
+  return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function adicionarMensagemChat(texto, tipo, loading) {
+  const box = document.getElementById('chat-ia-messages');
+  const div = document.createElement('div');
+  div.className = 'chat-ia-msg ' + tipo + (loading ? ' loading' : '');
+  div.textContent = texto;
+  if (loading) div.id = 'chat-ia-loading';
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
+function enviarChatIA(textoForcado) {
+  const input = document.getElementById('chat-ia-input');
+  const pergunta = (textoForcado !== undefined ? textoForcado : input.value).trim();
+  if (!pergunta) return;
+  adicionarMensagemChat(pergunta, 'user');
+  input.value = '';
+  const loading = adicionarMensagemChat('Consultando...', 'ai', true);
+  setTimeout(() => {
+    loading.remove();
+    const resposta = responderChatIA(pergunta);
+    adicionarMensagemChat(resposta, 'ai');
+    renderChatIAQuickReplies();
+  }, 300);
+}
+
+function responderChatIA(perguntaOriginal) {
+  const p = normalizarTexto(perguntaOriginal);
+  const hoje = new Date();
+
+  const falaImposto = p.includes('imposto') || p.includes('mei') || p.includes('das') || p.includes('e-cac') || p.includes('ecac') || p.includes('fgts');
+  const falaHonorario = p.includes('honorario') || p.includes('receber') || p.includes('pagar') || p.includes('inadimplent');
+  const falaXml = p.includes('xml');
+  const falaClientes = p.includes('cliente');
+  const falaAtraso = p.includes('atrasad') || p.includes('pendent') || p.includes('quem');
+
+  // IMPOSTOS
+  if (falaImposto) {
+    const { meiPendentes, mePendentes } = calcImpostosResumo(hoje.getFullYear(), hoje.getMonth());
+    const total = meiPendentes.length + mePendentes.length;
+    if (total === 0) return '✅ Nenhum imposto pendente este mês! Todos os MEI e ME já entregaram.';
+    let msg = `🧾 Você tem ${total} empresa(s) com imposto pendente este mês:\n`;
+    if (meiPendentes.length) msg += `\nMEI (${meiPendentes.length}):\n` + meiPendentes.map(x => `• ${x.c.nome}`).join('\n');
+    if (mePendentes.length) msg += `\nME (${mePendentes.length}):\n` + mePendentes.map(x => `• ${x.c.nome}`).join('\n');
+    return msg;
+  }
+
+  // XML
+  if (falaXml) {
+    const { lista } = calcXmlResumo();
+    const pendentes = lista.filter(l => !l.recebido);
+    if (!lista.length) return 'Você ainda não incluiu nenhum cliente na lista de Cobrar XML.';
+    if (!pendentes.length) return `✅ Todos os ${lista.length} cliente(s) da lista de XML já enviaram este mês!`;
+    return `🗂️ ${pendentes.length} de ${lista.length} cliente(s) ainda não mandaram o XML este mês:\n` + pendentes.map(l => `• ${l.c.nome}`).join('\n');
+  }
+
+  // HONORÁRIOS
+  if (falaHonorario) {
+    const { cobrar, pendentes, pagos } = calcHonorariosResumoMes(hoje.getFullYear(), hoje.getMonth());
+    const naoPagos = [...cobrar, ...pendentes];
+    const totalFaltando = naoPagos.reduce((s,x) => s + x.c.honorario, 0);
+
+    if (falaAtraso && pendentes.length) {
+      return `⏰ ${pendentes.length} cliente(s) atrasado(s) com honorário:\n` + pendentes.map(x => `• ${x.c.nome} — R$ ${x.c.honorario.toLocaleString('pt-BR',{minimumFractionDigits:2})}`).join('\n');
+    }
+    if (falaAtraso && !pendentes.length) return '✅ Nenhum cliente atrasado com honorário este mês!';
+
+    if (!naoPagos.length) return '✅ Todos os honorários deste mês já foram pagos! 🎉';
+    return `💰 Ainda falta receber R$ ${totalFaltando.toLocaleString('pt-BR',{minimumFractionDigits:2})} de ${naoPagos.length} cliente(s) este mês.\n(${pagos.length} já pagos)\n\nDigite "quem está atrasado" pra ver a lista de quem já venceu.`;
+  }
+
+  // CLIENTES
+  if (falaClientes) {
+    const ativos = DB.clientes.filter(c => c.status==='Ativo').length;
+    const inativos = DB.clientes.length - ativos;
+    return `👥 Você tem ${DB.clientes.length} cliente(s) cadastrado(s): ${ativos} ativo(s) e ${inativos} inativo(s).`;
+  }
+
+  // RESUMO GERAL / SAUDAÇÃO
+  const { cobrar, pendentes } = calcHonorariosResumoMes(hoje.getFullYear(), hoje.getMonth());
+  const { meiPendentes, mePendentes } = calcImpostosResumo(hoje.getFullYear(), hoje.getMonth());
+  return `Aqui está um resumo rápido de hoje:\n\n💰 Honorários: ${cobrar.length + pendentes.length} pendente(s) (${pendentes.length} atrasado(s))\n🧾 Impostos: ${meiPendentes.length + mePendentes.length} empresa(s) pendente(s)\n\nVocê pode perguntar coisas como "quanto falta receber", "quem está atrasado com imposto" ou "xml pendente".`;
+}
 </script>
 </body>
 </html>
