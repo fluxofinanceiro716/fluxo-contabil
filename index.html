@@ -1457,9 +1457,12 @@ function renderDetalheImpostos(c, impostos) {
     <button class="btn btn-primary btn-sm" onclick="openModalImposto('${c.id}',null)">+ Adicionar Imposto</button>
   </div>
   ${impostos.length ? impostos.map(i => {
+    const hoje = new Date();
     const diaEmissao = i.diaEmissao || null;
-    const dataEntrega = i.dataEntrega ? new Date(i.dataEntrega+'T12:00') : null;
-    const dataVenc = i.dataVencimento ? new Date(i.dataVencimento+'T12:00') : null;
+    const diaEntrega = i.dataEntrega ? new Date(i.dataEntrega+'T12:00').getDate() : null;
+    const diaVenc = i.dataVencimento ? new Date(i.dataVencimento+'T12:00').getDate() : null;
+    const dataEntrega = diaEntrega ? new Date(hoje.getFullYear(), hoje.getMonth(), diaEntrega) : null;
+    const dataVenc = diaVenc ? new Date(hoje.getFullYear(), hoje.getMonth(), diaVenc) : null;
 
     return `<div class="imposto-card">
       <div class="imposto-header">
@@ -2062,7 +2065,14 @@ function calcParcelamentoResumo(ano, mes) {
     if (!c || c.status !== 'Ativo') return null;
     const tipoEntrega = 'parc-' + imposto.id;
     const entrega = (DB.entregasImpostos||[]).find(e => e.clienteId===c.id && e.ref===mesRef && e.tipo===tipoEntrega);
-    return { c, imposto, entrega, tipoEntrega };
+
+    const diaEmissao = imposto.diaEmissao || null;
+    const diaEntrega = imposto.dataEntrega ? new Date(imposto.dataEntrega+'T12:00').getDate() : null;
+    const diaVenc = imposto.dataVencimento ? new Date(imposto.dataVencimento+'T12:00').getDate() : null;
+    const dataEntregaMes = diaEntrega ? new Date(ano, mes, diaEntrega) : null;
+    const dataVencMes = diaVenc ? new Date(ano, mes, diaVenc) : null;
+
+    return { c, imposto, entrega, tipoEntrega, diaEmissao, dataEntregaMes, dataVencMes };
   }).filter(Boolean).sort((a,b) => a.c.nome.localeCompare(b.c.nome));
 
   return {
@@ -2126,10 +2136,16 @@ function renderCalendarioParc() {
 function renderParcelamento() {
   const { mesRef, pendentes, entregues } = calcParcelamentoResumo(xParcAno, xParcMes);
 
-  const row = ({c,imposto,entrega,tipoEntrega}) => `<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap">
-      <div style="flex:1;min-width:180px">
+  const row = ({c,imposto,entrega,tipoEntrega,diaEmissao,dataEntregaMes,dataVencMes}) => `<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap">
+      <div style="flex:1;min-width:220px">
         <div style="font-weight:600;font-size:14px;cursor:pointer" onclick="openClienteDetail('${c.id}','impostos')">${c.nome}</div>
-        <div style="font-size:12px;color:var(--text3);margin-top:2px">${imposto.nome}${entrega?` · Entregue em ${new Date(entrega.entregueEm+'T12:00').toLocaleDateString('pt-BR')}`:''}</div>
+        <div style="font-size:12px;color:var(--text3);margin-top:2px">${imposto.nome}</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:3px;display:flex;gap:10px;flex-wrap:wrap">
+          ${diaEmissao?`<span>📅 Emissão: dia ${diaEmissao}</span>`:''}
+          ${dataEntregaMes?`<span>📬 Entrega: ${dataEntregaMes.toLocaleDateString('pt-BR')}</span>`:''}
+          ${dataVencMes?`<span>💳 Vencimento: ${dataVencMes.toLocaleDateString('pt-BR')}</span>`:''}
+          ${entrega?`<span>✅ Entregue em ${new Date(entrega.entregueEm+'T12:00').toLocaleDateString('pt-BR')}</span>`:''}
+        </div>
       </div>
       <div style="display:flex;gap:6px;flex-shrink:0;margin-left:auto">
         ${entrega ? `<button class="btn btn-secondary btn-sm" onclick="desfazerImpostoEntregue('${entrega.id}')">↺ Pendente</button>` : `<button class="btn btn-success btn-sm" onclick="marcarImpostoEntregue('${c.id}','${tipoEntrega}')">✓ Entregue</button>`}
@@ -2503,21 +2519,29 @@ function renderCertidoes() {
 function getImpostosVencendoEm(dias) {
   const hoje = new Date(); hoje.setHours(0,0,0,0);
   const mesAtual = hoje.getMonth(), anoAtual = hoje.getFullYear();
+  const mesRef = MESES[mesAtual] + '/' + anoAtual;
   const result = [];
   DB.impostosCustom.forEach(imposto => {
     const cliente = DB.clientes.find(c => c.id === imposto.clienteId);
     if (!cliente || cliente.status !== 'Ativo') return;
-    const jaEntregueEsteMes = imposto.entregue && imposto.dataEntrega && (() => {
-      const d = new Date(imposto.dataEntrega + 'T12:00');
-      return d.getMonth()===mesAtual && d.getFullYear()===anoAtual;
-    })();
-    if (jaEntregueEsteMes) return;
+
+    const ehParcelamento = (imposto.nome||'').toLowerCase().includes('parcelamento');
+    let jaEntregue = false;
+    if (ehParcelamento) {
+      jaEntregue = !!(DB.entregasImpostos||[]).find(e => e.clienteId===cliente.id && e.ref===mesRef && e.tipo==='parc-'+imposto.id);
+    } else if (cliente.tipo === 'MEI') {
+      jaEntregue = !!(DB.entregasImpostos||[]).find(e => e.clienteId===cliente.id && e.ref===mesRef && e.tipo==='mei');
+    } else if (cliente.tipo === 'SN') {
+      jaEntregue = !!(DB.entregasImpostos||[]).find(e => e.clienteId===cliente.id && e.ref===mesRef && e.tipo==='me');
+    }
+    if (jaEntregue) return;
+
     const dia = imposto.diaEmissao || 10;
     const due = new Date(anoAtual, mesAtual, dia);
     const diff = Math.floor((due - hoje) / 86400000);
-    if (diff === dias) result.push({ cliente, imposto, due });
+    if (diff <= dias) result.push({ cliente, imposto, due, diff });
   });
-  return result.sort((a,b) => a.cliente.nome.localeCompare(b.cliente.nome));
+  return result.sort((a,b) => a.diff - b.diff || a.cliente.nome.localeCompare(b.cliente.nome));
 }
 
 function getHonorariosVencendoEm(dias) {
@@ -2529,33 +2553,52 @@ function getHonorariosVencendoEm(dias) {
     if (pago) return;
     const due = new Date(hoje.getFullYear(), hoje.getMonth(), c.vencimento);
     const diff = Math.floor((due - hoje) / 86400000);
-    if (diff === dias) result.push({ c, due });
+    if (diff <= dias) result.push({ c, due, diff });
   });
-  return result.sort((a,b) => a.c.nome.localeCompare(b.c.nome));
+  return result.sort((a,b) => a.diff - b.diff || a.c.nome.localeCompare(b.c.nome));
+}
+
+function irParaEntregaImposto(clienteId, impostoId) {
+  const cliente = DB.clientes.find(c => c.id===clienteId);
+  const imposto = DB.impostosCustom.find(i => i.id===impostoId);
+  if (!cliente || !imposto) return;
+  const ehParcelamento = (imposto.nome||'').toLowerCase().includes('parcelamento');
+  if (ehParcelamento) {
+    goPage('parcelamento', document.getElementById('nav-obrig'));
+  } else if (cliente.tipo === 'MEI') {
+    xImpTab = 'mei';
+    goPage('entregar-impostos', document.getElementById('nav-obrig'));
+  } else if (cliente.tipo === 'SN') {
+    xImpTab = 'me';
+    goPage('entregar-impostos', document.getElementById('nav-obrig'));
+  } else {
+    openClienteDetail(clienteId, 'impostos');
+  }
 }
 
 function renderAlertas() {
   const impostosProx = getImpostosVencendoEm(1);
   const honorProx = getHonorariosVencendoEm(3);
   const total = impostosProx.length + honorProx.length;
+  const labelDia = (diff) => diff < 0 ? `Atrasado há ${Math.abs(diff)} dia(s)` : diff===0 ? 'Vence hoje!' : diff===1 ? 'Vence amanhã' : `Vence em ${diff} dias`;
 
   return `
   <div style="font-size:20px;font-weight:700;margin-bottom:6px">Central de Alertas</div>
   <div style="font-size:13px;color:var(--text3);margin-bottom:20px">Pendências que precisam de atenção</div>
   ${total===0 ? `<div class="empty"><div class="empty-icon">✅</div><div class="empty-text">Nenhuma pendência no momento!</div><div class="empty-sub">Tudo em dia.</div></div>` : ''}
   ${impostosProx.length ? `<div class="card" style="margin-bottom:14px;border-left:3px solid var(--yellow)">
-    <div class="card-header"><div class="card-title">⏰ Impostos vencendo amanhã (${impostosProx.length})</div></div>
-    <div class="card-body" style="padding:8px">${impostosProx.map(({cliente,imposto,due}) => `<div class="alert-item">
-      <div class="alert-dot" style="background:var(--yellow)"></div>
-      <div class="alert-info"><div class="alert-title">${cliente.nome} — ${imposto.nome}</div><div class="alert-sub">Vence amanhã, dia ${due.getDate()} · não deixe passar!</div></div>
-      <button class="btn btn-success btn-sm" onclick="toggleImpostoCustom('${imposto.id}')">✓ Entregar</button>
+    <div class="card-header"><div class="card-title">⏰ Impostos vencendo hoje ou amanhã (${impostosProx.length})</div></div>
+    <div class="card-body" style="padding:8px">${impostosProx.map(({cliente,imposto,due,diff}) => `<div class="alert-item">
+      <div class="alert-dot" style="background:${diff<=0?'var(--red)':'var(--yellow)'}"></div>
+      <div class="alert-info"><div class="alert-title">${cliente.nome} — ${imposto.nome}</div><div class="alert-sub">${labelDia(diff)}, dia ${due.getDate()} · não deixe passar!</div></div>
+      <button class="btn btn-success btn-sm" onclick="irParaEntregaImposto('${cliente.id}','${imposto.id}')">Ver</button>
     </div>`).join('')}</div>
   </div>` : ''}
   ${honorProx.length ? `<div class="card" style="border-left:3px solid var(--orange)">
-    <div class="card-header"><div class="card-title">💰 Honorários vencendo em 3 dias (${honorProx.length})</div></div>
-    <div class="card-body" style="padding:8px">${honorProx.map(({c,due}) => `<div class="alert-item">
-      <div class="alert-dot" style="background:var(--orange)"></div>
-      <div class="alert-info"><div class="alert-title">${c.nome}</div><div class="alert-sub">R$ ${c.honorario.toLocaleString('pt-BR',{minimumFractionDigits:2})} vence em 3 dias (dia ${due.getDate()}) · vale a pena avisar o cliente!</div></div>
+    <div class="card-header"><div class="card-title">💰 Honorários vencendo em breve (${honorProx.length})</div></div>
+    <div class="card-body" style="padding:8px">${honorProx.map(({c,due,diff}) => `<div class="alert-item">
+      <div class="alert-dot" style="background:${diff<=0?'var(--red)':'var(--orange)'}"></div>
+      <div class="alert-info"><div class="alert-title">${c.nome}</div><div class="alert-sub">R$ ${c.honorario.toLocaleString('pt-BR',{minimumFractionDigits:2})} · ${labelDia(diff)} (dia ${due.getDate()}) · vale a pena avisar o cliente!</div></div>
       <div style="display:flex;gap:6px">
         <button class="btn btn-secondary btn-sm" onclick="cobrarHonorarioWhatsapp('${c.id}')">📲 Cobrar</button>
         <button class="btn btn-success btn-sm" onclick="openPagamento('${c.id}')">✓ Pago</button>
