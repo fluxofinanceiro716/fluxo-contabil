@@ -1261,28 +1261,24 @@ async function renderPage(page) {
 // DASHBOARD
 // ============================================================
 function renderDashboard() {
+  const hoje = new Date();
   const ativos = DB.clientes.filter(c => c.status==='Ativo');
   const totalHon = ativos.reduce((s,c) => s+c.honorario, 0);
-  const mesRef = MESES[new Date().getMonth()]+'/'+new Date().getFullYear();
-  const pgMes = DB.pagamentos.filter(p => p.ref && p.ref.toLowerCase()===mesRef.toLowerCase() && p.forma!=='Em Aberto' && p.statusPagto!=='atrasado');
-  const recebido = pgMes.reduce((s,p) => s+(p.valorLiquido||p.valor), 0);
-  const inadimplentes = ativos.filter(c => !DB.pagamentos.find(p => p.clienteId===c.id && p.ref && p.ref.toLowerCase()===mesRef.toLowerCase() && p.forma!=='Em Aberto'));
+  const mesRef = MESES[hoje.getMonth()]+'/'+hoje.getFullYear();
+
+  // Usa a MESMA lógica da tela de Cobrança de Honorários, pra bater certinho em todo lugar
+  const { cobrar, pendentes, pagos } = calcHonorariosResumoMes(hoje.getFullYear(), hoje.getMonth());
+  const recebido = pagos.reduce((s,{pago}) => s + (pago.valorLiquido||pago.valor||0), 0);
+  const inadimplentes = pendentes.length; // vencidos e não pagos (mesmo critério da aba Honorários)
+
   const impostosProx = getImpostosVencendoEm(1);
   const honorProx = getHonorariosVencendoEm(3);
   const totalAlertas = impostosProx.length + honorProx.length;
-  const recentes = [...DB.pagamentos].sort((a,b) => new Date(b.data)-new Date(a.data)).slice(0,5);
-  const alertRecentes = [
-    ...impostosProx.map(({cliente,imposto}) => ({nome:cliente.nome, titulo:imposto.nome, sub:'Vence amanhã', cor:'var(--yellow)', cls:'badge-yellow'})),
-    ...honorProx.map(({c}) => ({nome:c.nome, titulo:'Honorário', sub:'Vence em 3 dias', cor:'var(--orange)', cls:'badge-yellow'}))
-  ].slice(0,5);
-  const honAtrasados = DB.pagamentos.filter(p => p.statusPagto==='atrasado' || p.forma==='Em Aberto');
-  const totalHonAtrasado = honAtrasados.reduce((s,p) => s+p.valor, 0);
-  const qtdHonAtrasados = honAtrasados.length;
 
   return `
   <div style="margin-bottom:6px">
     <div style="font-size:20px;font-weight:700;margin-bottom:4px">Início</div>
-    <div style="font-size:13px;color:var(--text3)">${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
+    <div style="font-size:13px;color:var(--text3)">${hoje.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
   </div>
   <div style="height:16px"></div>
   <div class="stats-grid">
@@ -1290,9 +1286,8 @@ function renderDashboard() {
     <div class="stat-card green"><div class="stat-icon green">✓</div><div class="stat-value">${ativos.length}</div><div class="stat-label">Clientes Ativos</div></div>
     <div class="stat-card green"><div class="stat-icon green">💰</div><div class="stat-value" style="font-size:18px">R$ ${totalHon.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div><div class="stat-label">Honorários/Mês</div></div>
     <div class="stat-card teal"><div class="stat-icon teal">✓</div><div class="stat-value" style="font-size:18px">R$ ${recebido.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div><div class="stat-label">Recebido este mês</div></div>
-    <div class="stat-card red"><div class="stat-icon red">⚠</div><div class="stat-value">${inadimplentes.length}</div><div class="stat-label">Inadimplentes</div></div>
+    <div class="stat-card red"><div class="stat-icon red">⚠</div><div class="stat-value">${inadimplentes}</div><div class="stat-label">Inadimplentes</div></div>
     <div class="stat-card yellow"><div class="stat-icon yellow">🔔</div><div class="stat-value">${totalAlertas}</div><div class="stat-label">Alertas Ativos</div></div>
-    ${qtdHonAtrasados > 0 ? `<div class="stat-card red"><div class="stat-icon red">💸</div><div class="stat-value" style="font-size:16px">R$ ${totalHonAtrasado.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div><div class="stat-label">${qtdHonAtrasados} Honorário(s) em Aberto</div></div>` : ''}
   </div>
 
   <!-- LOGO CENTRALIZADA -->
@@ -1301,22 +1296,6 @@ function renderDashboard() {
       <div style="font-family:var(--font);font-size:32px;font-weight:800;color:var(--text);letter-spacing:-1px">Fluxo<span style="color:var(--accent2)">Contábil</span></div>
       <div style="font-size:12px;color:var(--text3);margin-top:4px;letter-spacing:1px;text-transform:uppercase">Gestão para escritórios contábeis</div>
     </div>
-  </div>
-
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-    <div class="card">
-      <div class="card-header"><div class="card-title">Pagamentos Recentes</div><button class="btn btn-secondary btn-sm" onclick="goPage('honorarios',null)">Ver todos</button></div>
-      <div class="card-body" style="padding:0">${recentes.length ? recentes.map(p=>{const c=DB.clientes.find(x=>x.id===p.clienteId);return`<div style="display:flex;align-items:center;justify-content:space-between;padding:11px 16px;border-bottom:1px solid var(--border)"><div><div style="font-size:13px;font-weight:500">${c?c.nome:'?'}</div><div style="font-size:11px;color:var(--text3)">${p.ref} · ${p.forma}</div></div><div style="font-weight:700;color:var(--green);font-size:13px">R$ ${p.valor.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>`;}).join('') : '<div class="empty" style="padding:24px"><div class="empty-text">Nenhum pagamento</div></div>'}</div>
-    </div>
-    <div class="card">
-      <div class="card-header"><div class="card-title">Alertas Recentes</div><button class="btn btn-secondary btn-sm" onclick="goPage('alertas',null)">Ver todos</button></div>
-      <div class="card-body" style="padding:8px">${alertRecentes.length ? alertRecentes.map(a=>`<div class="alert-item"><div class="alert-dot" style="background:${a.cor}"></div><div class="alert-info"><div class="alert-title">${a.nome} — ${a.titulo}</div><div class="alert-sub">${a.sub}</div></div><span class="badge ${a.cls}">${a.sub}</span></div>`).join('') : '<div class="empty" style="padding:24px"><div class="empty-icon">✅</div><div class="empty-text">Tudo em dia!</div></div>'}</div>
-    </div>
-  </div>
-  <div style="height:16px"></div>
-  <div class="card">
-    <div class="card-header"><div class="card-title">Inadimplentes — ${mesRef}</div></div>
-    <div class="card-body" style="padding:0">${inadimplentes.length ? `<div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Tipo</th><th>Honorário</th><th>Vencimento</th><th>Ação</th></tr></thead><tbody>${inadimplentes.map(c=>`<tr><td class="td-main" style="cursor:pointer" onclick="openClienteDetail('${c.id}')">${c.nome}</td><td><span class="badge ${TIPOS_CLASS[c.tipo]}">${c.tipo}</span></td><td style="font-weight:600;color:var(--yellow)">R$ ${c.honorario.toLocaleString('pt-BR',{minimumFractionDigits:2})}</td><td>Dia ${c.vencimento}</td><td><button class="btn btn-success btn-sm" onclick="openPagamento('${c.id}')">Registrar pagamento</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty" style="padding:24px"><div class="empty-icon">💚</div><div class="empty-text">Nenhum inadimplente!</div></div>'}</div>
   </div>`;
 }
 
@@ -4060,9 +4039,23 @@ function responderChatIA(perguntaOriginal) {
     return `👥 Você tem ${DB.clientes.length} cliente(s) cadastrado(s): ${ativos} ativo(s) e ${inativos} inativo(s).`;
   }
 
-  // RESUMO GERAL / SAUDAÇÃO
+  // RESUMO GERAL / SAUDAÇÃO / "QUEM ESTÁ ATRASADO" GENÉRICO
   const { cobrar, pendentes } = calcHonorariosResumoMes(hoje.getFullYear(), hoje.getMonth());
   const { meiPendentes, mePendentes } = calcImpostosResumo(hoje.getFullYear(), hoje.getMonth());
+
+  if (falaAtraso) {
+    let msg = '';
+    if (pendentes.length) {
+      msg += `⏰ Honorários atrasados (${pendentes.length}):\n` + pendentes.map(x => `• ${x.c.nome} — R$ ${x.c.honorario.toLocaleString('pt-BR',{minimumFractionDigits:2})}`).join('\n');
+    }
+    const impPendentes = [...meiPendentes, ...mePendentes];
+    if (impPendentes.length) {
+      msg += (msg ? '\n\n' : '') + `🧾 Impostos pendentes (${impPendentes.length}):\n` + impPendentes.map(x => `• ${x.c.nome}`).join('\n');
+    }
+    if (!msg) return '✅ Nada atrasado no momento! Está tudo em dia.';
+    return msg;
+  }
+
   return `Aqui está um resumo rápido de hoje:\n\n💰 Honorários: ${cobrar.length + pendentes.length} pendente(s) (${pendentes.length} atrasado(s))\n🧾 Impostos: ${meiPendentes.length + mePendentes.length} empresa(s) pendente(s)\n\nVocê pode perguntar coisas como "quanto falta receber", "quem está atrasado com imposto" ou "xml pendente".`;
 }
 </script>
