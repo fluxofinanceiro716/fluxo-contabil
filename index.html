@@ -1223,10 +1223,14 @@ function renderDashboard() {
   const pgMes = DB.pagamentos.filter(p => p.ref && p.ref.toLowerCase()===mesRef.toLowerCase() && p.forma!=='Em Aberto' && p.statusPagto!=='atrasado');
   const recebido = pgMes.reduce((s,p) => s+(p.valorLiquido||p.valor), 0);
   const inadimplentes = ativos.filter(c => !DB.pagamentos.find(p => p.clienteId===c.id && p.ref && p.ref.toLowerCase()===mesRef.toLowerCase() && p.forma!=='Em Aberto'));
-  const atrasados = getAtrasados();
-  const mensais = gerarObrigacoesMensais();
+  const impostosProx = getImpostosVencendoEm(1);
+  const honorProx = getHonorariosVencendoEm(3);
+  const totalAlertas = impostosProx.length + honorProx.length;
   const recentes = [...DB.pagamentos].sort((a,b) => new Date(b.data)-new Date(a.data)).slice(0,5);
-  const alertRecentes = [...atrasados, ...mensais.filter(o=>o.status==='Próximo')].slice(0,5);
+  const alertRecentes = [
+    ...impostosProx.map(({cliente,imposto}) => ({nome:cliente.nome, titulo:imposto.nome, sub:'Vence amanhã', cor:'var(--yellow)', cls:'badge-yellow'})),
+    ...honorProx.map(({c}) => ({nome:c.nome, titulo:'Honorário', sub:'Vence em 3 dias', cor:'var(--orange)', cls:'badge-yellow'}))
+  ].slice(0,5);
   const honAtrasados = DB.pagamentos.filter(p => p.statusPagto==='atrasado' || p.forma==='Em Aberto');
   const totalHonAtrasado = honAtrasados.reduce((s,p) => s+p.valor, 0);
   const qtdHonAtrasados = honAtrasados.length;
@@ -1237,14 +1241,13 @@ function renderDashboard() {
     <div style="font-size:13px;color:var(--text3)">${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
   </div>
   <div style="height:16px"></div>
-  ${atrasados.length > 0 ? `<div class="alerta-banner"><div class="alerta-banner-icon">🚨</div><div class="alerta-banner-text"><strong>${atrasados.length} obrigação(ões) com entrega atrasada!</strong>Acesse a aba Alertas para verificar as pendências urgentes.</div><button class="btn btn-danger btn-sm" onclick="goPage('alertas',null)">Ver alertas</button></div>` : ''}
   <div class="stats-grid">
     <div class="stat-card blue"><div class="stat-icon blue">👥</div><div class="stat-value">${DB.clientes.length}</div><div class="stat-label">Total de Clientes</div></div>
     <div class="stat-card green"><div class="stat-icon green">✓</div><div class="stat-value">${ativos.length}</div><div class="stat-label">Clientes Ativos</div></div>
     <div class="stat-card green"><div class="stat-icon green">💰</div><div class="stat-value" style="font-size:18px">R$ ${totalHon.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div><div class="stat-label">Honorários/Mês</div></div>
     <div class="stat-card teal"><div class="stat-icon teal">✓</div><div class="stat-value" style="font-size:18px">R$ ${recebido.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div><div class="stat-label">Recebido este mês</div></div>
     <div class="stat-card red"><div class="stat-icon red">⚠</div><div class="stat-value">${inadimplentes.length}</div><div class="stat-label">Inadimplentes</div></div>
-    <div class="stat-card yellow"><div class="stat-icon yellow">📋</div><div class="stat-value">${atrasados.length}</div><div class="stat-label">Obrigações Atrasadas</div></div>
+    <div class="stat-card yellow"><div class="stat-icon yellow">🔔</div><div class="stat-value">${totalAlertas}</div><div class="stat-label">Alertas Ativos</div></div>
     ${qtdHonAtrasados > 0 ? `<div class="stat-card red"><div class="stat-icon red">💸</div><div class="stat-value" style="font-size:16px">R$ ${totalHonAtrasado.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div><div class="stat-label">${qtdHonAtrasados} Honorário(s) em Aberto</div></div>` : ''}
   </div>
 
@@ -1263,7 +1266,7 @@ function renderDashboard() {
     </div>
     <div class="card">
       <div class="card-header"><div class="card-title">Alertas Recentes</div><button class="btn btn-secondary btn-sm" onclick="goPage('alertas',null)">Ver todos</button></div>
-      <div class="card-body" style="padding:8px">${alertRecentes.length ? alertRecentes.map(o=>{const c=DB.clientes.find(x=>x.id===o.clienteId);const isAt=o.status==='Atrasado';const diaInfo=o.diaEmissao?`dia ${o.diaEmissao}`:o.dia?`dia ${o.dia}`:'—';return`<div class="alert-item"><div class="alert-dot" style="background:${isAt?'var(--red)':'var(--yellow)'}"></div><div class="alert-info"><div class="alert-title">${c?c.nome:'?'} — ${o.nome}</div><div class="alert-sub">Venc. ${diaInfo} · ${o.status}</div></div><span class="badge ${isAt?'badge-red':'badge-yellow'}">${o.status}</span></div>`;}).join('') : '<div class="empty" style="padding:24px"><div class="empty-icon">✅</div><div class="empty-text">Tudo em dia!</div></div>'}</div>
+      <div class="card-body" style="padding:8px">${alertRecentes.length ? alertRecentes.map(a=>`<div class="alert-item"><div class="alert-dot" style="background:${a.cor}"></div><div class="alert-info"><div class="alert-title">${a.nome} — ${a.titulo}</div><div class="alert-sub">${a.sub}</div></div><span class="badge ${a.cls}">${a.sub}</span></div>`).join('') : '<div class="empty" style="padding:24px"><div class="empty-icon">✅</div><div class="empty-text">Tudo em dia!</div></div>'}</div>
     </div>
   </div>
   <div style="height:16px"></div>
