@@ -428,12 +428,21 @@ textarea.form-input{resize:vertical;min-height:80px;}
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 100 7h5a3.5 3.5 0 110 7H6" stroke-width="1.8"/></svg>
         Honorários
       </button>
+      <button class="nav-btn" id="nav-tarefas" onclick="goPage('tarefas',this)">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4" stroke-width="1.8"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" stroke-width="1.8"/></svg>
+        Tarefas
+        <span class="nav-badge" id="badge-tarefas" style="display:none">0</span>
+      </button>
     </div>
     <div class="nav-section">
       <div class="nav-section-label">Ferramentas</div>
       <button class="nav-btn" onclick="goPage('acesso-rapido',this)">
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke-width="1.8"/></svg>
         Acesso Rápido
+      </button>
+      <button class="nav-btn" id="nav-leitor-xml" onclick="goPage('leitor-xml',this)">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke-width="1.8"/><polyline points="14 2 14 8 20 8" stroke-width="1.8"/><path d="M9 13l-2 2 2 2M15 13l2 2-2 2" stroke-width="1.8"/></svg>
+        Leitor de XML
       </button>
       <button class="nav-btn" onclick="window.open('https://drive.google.com/drive/folders/1YOerNZ4w7vQfWJiz8nq1b8AKYIxXM0sN?usp=sharing','_blank')">
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5-10-5z" stroke-width="1.8"/><path d="M6 12v5c0 1 3 3 6 3s6-2 6-3v-5" stroke-width="1.8"/></svg>
@@ -795,6 +804,69 @@ textarea.form-input{resize:vertical;min-height:80px;}
 </div>
 </div>
 
+<!-- MODAL TAREFA -->
+<div class="modal-overlay" id="modal-tarefa">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <div class="modal-title" id="tf-modal-title">✅ Nova Tarefa</div>
+      <button class="modal-close" onclick="closeModal('modal-tarefa')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="tf-id">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="form-group">
+          <label class="form-label">O que precisa ser feito? *</label>
+          <input id="tf-titulo" class="form-input" placeholder="Ex: Fechar folha, Enviar DAS, Conferir extrato...">
+        </div>
+        <div class="form-group" style="position:relative">
+          <label class="form-label">Cliente <span style="color:var(--text3);font-weight:400">(opcional)</span></label>
+          <input id="tf-cliente-search" class="form-input" placeholder="Digite o nome do cliente..." autocomplete="off"
+            oninput="filtrarClientesTarefa(this.value)" onfocus="filtrarClientesTarefa(this.value)"
+            onblur="setTimeout(()=>document.getElementById('tf-cliente-results').style.display='none',200)">
+          <input type="hidden" id="tf-cliente-id">
+          <div id="tf-cliente-results" style="display:none;position:absolute;z-index:999;background:var(--bg2);border:1px solid var(--border);border-radius:8px;max-height:180px;overflow-y:auto;width:100%;margin-top:2px;box-shadow:0 4px 16px rgba(0,0,0,0.3)"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-group">
+            <label class="form-label">Responsável</label>
+            <input id="tf-responsavel" class="form-input" list="tf-responsaveis" placeholder="Quem vai fazer?">
+            <datalist id="tf-responsaveis"></datalist>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Prazo *</label>
+            <input id="tf-prazo" class="form-input" type="date">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-group">
+            <label class="form-label">Prioridade</label>
+            <select id="tf-prioridade" class="form-input">
+              <option value="normal">Normal</option>
+              <option value="urgente">Urgente</option>
+              <option value="baixa">Baixa</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Repetir</label>
+            <select id="tf-repetir" class="form-input">
+              <option value="nao">Não repetir</option>
+              <option value="mensal">Todo mês</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Observação <span style="color:var(--text3);font-weight:400">(opcional)</span></label>
+          <textarea id="tf-obs" class="form-input" style="min-height:60px" placeholder="Detalhes, links, o que falta..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-tarefa')">Cancelar</button>
+      <button class="btn btn-primary" onclick="salvarTarefa()">Salvar Tarefa</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL PAGAMENTO -->
 <div class="modal-overlay" id="modal-pagto">
   <div class="modal" style="max-width:480px">
@@ -882,7 +954,8 @@ let darkMode = true;
 // ============================================================
 async function loadDB() {
   try {
-    DB = {clientes:[],funcionarios:[],pagamentos:[],notas:[],obrigacoes:[],impostosCustom:[],obrigacoesAvulsas:[],clientesXml:[],xmlEnvios:[],entregasImpostos:[]};
+    DB = {clientes:[],funcionarios:[],pagamentos:[],notas:[],obrigacoes:[],impostosCustom:[],obrigacoesAvulsas:[],clientesXml:[],xmlEnvios:[],entregasImpostos:[],tarefas:[]};
+    tarefasTabelaOk = true;
 
     const { data: clientes } = await window._supabase
       .from('clientes').select('*').order('nome', { ascending: true });
@@ -958,6 +1031,10 @@ const { data: funcionarios } = await window._supabase
     if (entregasImpostos) {
       DB.entregasImpostos = entregasImpostos.map(x => ({ id: x.id, clienteId: x.cliente_id, ref: x.ref, tipo: x.tipo, entregueEm: x.entregue_em }));
     }
+    const { data: tarefas, error: tarefasErr } = await window._supabase
+      .from('tarefas').select('*').order('prazo', { ascending: true });
+    if (tarefasErr) tarefasTabelaOk = false;
+    if (tarefas) DB.tarefas = tarefas.map(mapTarefa);
 
     saveDB();
   } catch(e) {
@@ -1182,7 +1259,7 @@ async function doLogin() {
   renderPage('dashboard');
   updateBadges();
   setTimeout(() => {
-    const nAlertas = getImpostosVencendoEm(1).length + getHonorariosVencendoEm(3).length;
+    const nAlertas = getImpostosVencendoEm(1).length + getHonorariosVencendoEm(3).length + tarefasAtrasadasOuHoje().length;
     if (nAlertas > 0) {
       showToast(`🔔 Você tem ${nAlertas} alerta(s) pendente(s)!`, 'warning');
     }
@@ -1227,7 +1304,7 @@ function goPage(page, navEl) {
   if (navEl) {
     navEl.classList.add('active');
   } else {
-    const map = {dashboard:0,clientes:1,obrigacoes:2,'cobranca-honorarios':2,'cobranca-xml':2,'entregar-impostos':2,parcelamento:2,honorarios:3,'acesso-rapido':4,'emissao-nota':4,alertas:5,relatorios:6};
+    const map = {dashboard:0,clientes:1,obrigacoes:2,'cobranca-honorarios':2,'cobranca-xml':2,'entregar-impostos':2,parcelamento:2,honorarios:3,tarefas:4,'acesso-rapido':5,'emissao-nota':5,'leitor-xml':6,alertas:8,relatorios:9};
     const btns = document.querySelectorAll('.nav-btn');
     if (btns[map[page]]) btns[map[page]].classList.add('active');
   }
@@ -1249,6 +1326,8 @@ async function renderPage(page) {
     case 'entregar-impostos':   div.innerHTML = renderEntregarImpostos(); break;
     case 'parcelamento':        div.innerHTML = renderParcelamento(); break;
     case 'honorarios':      div.innerHTML = renderHonorarios(); break;
+    case 'tarefas':         div.innerHTML = renderTarefas(); break;
+    case 'leitor-xml':      div.innerHTML = renderLeitorXml(); break;
     case 'acesso-rapido':   div.innerHTML = renderAcessoRapido(); break;
     case 'emissao-nota':    div.innerHTML = renderEmissaoNota(); break;
     case 'alertas':         div.innerHTML = renderAlertas(); break;
@@ -2583,8 +2662,9 @@ function irParaEntregaImposto(clienteId, impostoId) {
 function renderAlertas() {
   const impostosProx = getImpostosVencendoEm(1);
   const honorProx = getHonorariosVencendoEm(3);
-  const total = impostosProx.length + honorProx.length;
-  const labelDia = (diff) => diff < 0 ? `Atrasado há ${Math.abs(diff)} dia(s)` : diff===0 ? 'Vence hoje!' : diff===1 ? 'Vence amanhã' : `Vence em ${diff} dias`;
+  const tarefasProx = tarefasAtrasadasOuHoje().sort((a,b) => a.prazo.localeCompare(b.prazo));
+  const total = impostosProx.length + honorProx.length + tarefasProx.length;
+  const labelDia =(diff) => diff < 0 ? `Atrasado há ${Math.abs(diff)} dia(s)` : diff===0 ? 'Vence hoje!' : diff===1 ? 'Vence amanhã' : `Vence em ${diff} dias`;
 
   return `
   <div style="font-size:20px;font-weight:700;margin-bottom:6px">Central de Alertas</div>
@@ -2608,6 +2688,17 @@ function renderAlertas() {
         <button class="btn btn-success btn-sm" onclick="openPagamento('${c.id}')">✓ Pago</button>
       </div>
     </div>`).join('')}</div>
+  </div>` : ''}
+  ${tarefasProx.length ? `<div class="card" style="margin-top:14px;border-left:3px solid var(--purple)">
+    <div class="card-header"><div class="card-title">✅ Tarefas atrasadas ou para hoje (${tarefasProx.length})</div></div>
+    <div class="card-body" style="padding:8px">${tarefasProx.map(t => { const diff = diasAte(t.prazo); const cl = t.clienteId ? DB.clientes.find(x => x.id===t.clienteId) : null; return `<div class="alert-item">
+      <div class="alert-dot" style="background:${diff<0?'var(--red)':'var(--yellow)'}"></div>
+      <div class="alert-info"><div class="alert-title">${esc(t.titulo)}${cl ? ' — ' + esc(cl.nome) : ''}</div><div class="alert-sub">${diff<0 ? `Atrasada há ${Math.abs(diff)} dia(s)` : 'Vence hoje'}${t.responsavel ? ' · 👤 ' + esc(t.responsavel) : ''}</div></div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-secondary btn-sm" onclick="goPage('tarefas',null)">Ver</button>
+        <button class="btn btn-success btn-sm" onclick="mudarStatusTarefa('${t.id}','feita')">✓ Feita</button>
+      </div>
+    </div>`; }).join('')}</div>
   </div>` : ''}`;
 }
 
@@ -3826,11 +3917,595 @@ function updateBadges() {
     const pago = DB.pagamentos.find(p => p.clienteId===c.id && p.ref===mesRef && p.forma !== 'Em Aberto');
     return !pago && hoje.getDate() > c.vencimento;
   }).length;
-  const nAlert = getImpostosVencendoEm(1).length + getHonorariosVencendoEm(3).length;
+  const nTarefas = tarefasAtrasadasOuHoje().length;
+  const nAlert = getImpostosVencendoEm(1).length + getHonorariosVencendoEm(3).length + nTarefas;
   const bo = document.getElementById('badge-obrig');
   const ba = document.getElementById('badge-alertas');
+  const bt = document.getElementById('badge-tarefas');
   if (bo) { bo.textContent=nObrig; bo.style.display=nObrig>0?'':'none'; }
   if (ba) { ba.textContent=nAlert; ba.style.display=nAlert>0?'':'none'; }
+  if (bt) { bt.textContent=nTarefas; bt.style.display=nTarefas>0?'':'none'; }
+}
+
+// ============================================================
+// UTILIDADES (tarefas / leitor de XML)
+// ============================================================
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function soDigitos(s) { return String(s || '').replace(/\D/g, ''); }
+function ymdLocal(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function hojeYmd() { return ymdLocal(new Date()); }
+function diasAte(ymd) {
+  const h = new Date(); h.setHours(0,0,0,0);
+  const d = new Date(ymd + 'T00:00:00');
+  return Math.round((d - h) / 86400000);
+}
+function somarUmMes(ymd) {
+  const [a, m, d] = ymd.split('-').map(Number);
+  const ultimoDia = new Date(a, m + 1, 0).getDate(); // último dia do mês seguinte
+  return ymdLocal(new Date(a, m, Math.min(d, ultimoDia)));
+}
+function brl(v) { return 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+
+// ============================================================
+// TAREFAS DA EQUIPE
+// ============================================================
+let tarefasTabelaOk = true;
+let tfFiltroResp = 'todos';
+let tfAba = 'pendentes';
+
+function mapTarefa(t) {
+  return {
+    id: t.id, titulo: t.titulo, clienteId: t.cliente_id,
+    responsavel: t.responsavel || '', prazo: t.prazo,
+    prioridade: t.prioridade || 'normal', status: t.status || 'a_fazer',
+    repetir: t.repetir || 'nao', obs: t.obs || '',
+    concluidaEm: t.concluida_em, criadoEm: t.criado_em
+  };
+}
+
+function avisoTabelaTarefas() {
+  showToast('A tabela de tarefas ainda não existe no banco. Rode o arquivo "tarefas.sql" no Supabase (veja o LEIA-ME).', 'error');
+}
+
+function tarefasPendentes() { return (DB.tarefas || []).filter(t => t.status !== 'feita'); }
+function tarefasAtrasadasOuHoje() { return tarefasPendentes().filter(t => diasAte(t.prazo) <= 0); }
+
+function listaResponsaveis() {
+  return [...new Set((DB.tarefas || []).map(t => (t.responsavel || '').trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b));
+}
+
+function labelPrazo(ymd) {
+  const d = diasAte(ymd);
+  const data = new Date(ymd + 'T12:00').toLocaleDateString('pt-BR');
+  if (d < 0) return `<span style="color:var(--red);font-weight:600">⚠️ Atrasada há ${Math.abs(d)} dia(s) · ${data}</span>`;
+  if (d === 0) return `<span style="color:var(--yellow);font-weight:600">⏰ Vence hoje · ${data}</span>`;
+  if (d === 1) return `<span style="color:var(--yellow)">📅 Amanhã · ${data}</span>`;
+  return `<span>📅 ${data}</span>`;
+}
+
+function renderCardTarefa(t) {
+  const c = t.clienteId ? DB.clientes.find(x => x.id === t.clienteId) : null;
+  const prioCor = {urgente:'var(--red)', normal:'var(--accent2)', baixa:'var(--text3)'}[t.prioridade] || 'var(--text3)';
+  const feita = t.status === 'feita';
+  const botoes = feita
+    ? `<button class="btn btn-secondary btn-sm" onclick="mudarStatusTarefa('${t.id}','a_fazer')" title="Reabrir">↺ Reabrir</button>`
+    : `${t.status === 'a_fazer' ? `<button class="btn btn-secondary btn-sm" onclick="mudarStatusTarefa('${t.id}','fazendo')" title="Começar">▶ Começar</button>` : ''}
+       <button class="btn btn-success btn-sm" onclick="mudarStatusTarefa('${t.id}','feita')" title="Concluir">✓ Feita</button>`;
+  return `<div style="padding:12px 14px;border-bottom:1px solid var(--border);border-left:3px solid ${prioCor};${feita?'opacity:0.65':''}">
+    <div style="display:flex;gap:10px;align-items:flex-start">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:600;${feita?'text-decoration:line-through;color:var(--text3)':''}">${esc(t.titulo)}</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:4px;display:flex;gap:10px;flex-wrap:wrap">
+          ${t.responsavel ? `<span class="badge badge-purple">👤 ${esc(t.responsavel)}</span>` : `<span class="badge badge-gray">Sem responsável</span>`}
+          ${c ? `<span>🏢 ${esc(c.nome)}</span>` : ''}
+          ${feita ? `<span>✅ Feita em ${t.concluidaEm ? new Date(t.concluidaEm).toLocaleDateString('pt-BR') : '-'}</span>` : labelPrazo(t.prazo)}
+          ${t.repetir === 'mensal' ? '<span title="Repete todo mês">🔁 Mensal</span>' : ''}
+          ${t.prioridade === 'urgente' ? '<span style="color:var(--red);font-weight:600">Urgente</span>' : ''}
+        </div>
+        ${t.obs ? `<div style="font-size:11px;color:var(--text3);margin-top:4px;white-space:pre-wrap">💬 ${esc(t.obs)}</div>` : ''}
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+      ${botoes}
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="openTarefa('${t.id}')" title="Editar">✎</button>
+      <button class="btn btn-danger btn-sm btn-icon" onclick="excluirTarefa('${t.id}')" title="Excluir">🗑</button>
+    </div>
+  </div>`;
+}
+
+function renderTarefas() {
+  const todas = DB.tarefas || [];
+  const responsaveis = listaResponsaveis();
+  const filtradas = todas.filter(t => tfFiltroResp === 'todos' ? true : tfFiltroResp === '__sem__' ? !t.responsavel : t.responsavel === tfFiltroResp);
+  const pend = filtradas.filter(t => t.status !== 'feita');
+  const atrasadas = pend.filter(t => diasAte(t.prazo) < 0).length;
+  const hoje = pend.filter(t => diasAte(t.prazo) === 0).length;
+  const semana = pend.filter(t => { const d = diasAte(t.prazo); return d > 0 && d <= 7; }).length;
+  const agora = new Date();
+  const feitasMes = filtradas.filter(t => t.status === 'feita' && t.concluidaEm && new Date(t.concluidaEm).getMonth() === agora.getMonth() && new Date(t.concluidaEm).getFullYear() === agora.getFullYear()).length;
+
+  const ordenar = arr => arr.sort((a,b) => (a.prazo||'').localeCompare(b.prazo||'') || ({urgente:0,normal:1,baixa:2}[a.prioridade] - {urgente:0,normal:1,baixa:2}[b.prioridade]));
+  const aFazer = ordenar(pend.filter(t => t.status === 'a_fazer'));
+  const fazendo = ordenar(pend.filter(t => t.status === 'fazendo'));
+  const feitas = filtradas.filter(t => t.status === 'feita').sort((a,b) => (b.concluidaEm||'').localeCompare(a.concluidaEm||'')).slice(0, 50);
+
+  const coluna = (titulo, cor, itens, vazio) => `<div class="card" style="flex:1;min-width:280px">
+    <div class="card-header"><div class="card-title">${titulo}</div><span class="badge ${cor}">${itens.length}</span></div>
+    <div class="card-body" style="padding:0">${itens.length ? itens.map(renderCardTarefa).join('') : `<div style="padding:18px;font-size:12px;color:var(--text3);text-align:center">${vazio}</div>`}</div>
+  </div>`;
+
+  // Resumo por responsável (só pendentes)
+  const porResp = {};
+  todas.filter(t => t.status !== 'feita').forEach(t => {
+    const k = t.responsavel || 'Sem responsável';
+    porResp[k] = porResp[k] || {total:0, atrasadas:0};
+    porResp[k].total++;
+    if (diasAte(t.prazo) < 0) porResp[k].atrasadas++;
+  });
+  const linhasResp = Object.entries(porResp).sort((a,b) => b[1].atrasadas - a[1].atrasadas || b[1].total - a[1].total);
+
+  return `
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:20px">
+    <div>
+      <div style="font-size:20px;font-weight:700;margin-bottom:6px">Tarefas da Equipe</div>
+      <div style="font-size:13px;color:var(--text3)">Quem faz o quê, até quando. Tarefas mensais se repetem sozinhas.</div>
+    </div>
+    <button class="btn btn-primary" onclick="openTarefa()">+ Nova Tarefa</button>
+  </div>
+  ${!tarefasTabelaOk ? `<div class="alerta-banner"><div style="font-size:22px">🛠️</div><div class="alerta-banner-text"><strong>Falta um passo para usar as Tarefas</strong>Rode o arquivo <b>tarefas.sql</b> no Supabase (SQL Editor). É grátis e leva 1 minuto. Depois recarregue a página.</div></div>` : ''}
+  <div class="stats-grid">
+    <div class="stat-card red"><div class="stat-icon red">⚠</div><div class="stat-value">${atrasadas}</div><div class="stat-label">Atrasadas</div></div>
+    <div class="stat-card yellow"><div class="stat-icon yellow">⏰</div><div class="stat-value">${hoje}</div><div class="stat-label">Vencem hoje</div></div>
+    <div class="stat-card blue"><div class="stat-icon blue">📅</div><div class="stat-value">${semana}</div><div class="stat-label">Próximos 7 dias</div></div>
+    <div class="stat-card green"><div class="stat-icon green">✓</div><div class="stat-value">${feitasMes}</div><div class="stat-label">Feitas este mês</div></div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+    <select class="form-input" style="max-width:220px" onchange="tfFiltroResp=this.value;renderPage('tarefas')">
+      <option value="todos" ${tfFiltroResp==='todos'?'selected':''}>Toda a equipe</option>
+      ${responsaveis.map(r => `<option value="${esc(r)}" ${tfFiltroResp===r?'selected':''}>${esc(r)}</option>`).join('')}
+      <option value="__sem__" ${tfFiltroResp==='__sem__'?'selected':''}>Sem responsável</option>
+    </select>
+    <button class="btn ${tfAba==='pendentes'?'btn-primary':'btn-secondary'} btn-sm" onclick="tfAba='pendentes';renderPage('tarefas')">Pendentes</button>
+    <button class="btn ${tfAba==='feitas'?'btn-primary':'btn-secondary'} btn-sm" onclick="tfAba='feitas';renderPage('tarefas')">Feitas</button>
+  </div>
+  ${tfAba === 'pendentes' ? `
+  <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px">
+    ${coluna('📝 A fazer', 'badge-blue', aFazer, 'Nada aqui. Clique em "+ Nova Tarefa".')}
+    ${coluna('⚙️ Fazendo', 'badge-yellow', fazendo, 'Ninguém começou nada ainda.')}
+  </div>
+  ${linhasResp.length ? `<div class="card"><div class="card-header"><div class="card-title">👥 Carga por pessoa</div></div>
+    <div class="card-body" style="padding:0">${linhasResp.map(([nome, v]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);font-size:13px">
+      <span>${esc(nome)}</span>
+      <span style="display:flex;gap:6px"><span class="badge badge-blue">${v.total} pendente(s)</span>${v.atrasadas ? `<span class="badge badge-red">${v.atrasadas} atrasada(s)</span>` : ''}</span>
+    </div>`).join('')}</div></div>` : ''}
+  ` : coluna('✅ Feitas (últimas 50)', 'badge-green', feitas, 'Nenhuma tarefa concluída ainda.')}`;
+}
+
+function filtrarClientesTarefa(q) {
+  const box = document.getElementById('tf-cliente-results');
+  if (!q.trim()) { box.style.display = 'none'; document.getElementById('tf-cliente-id').value = ''; return; }
+  const res = DB.clientes.filter(c => c.nome.toLowerCase().includes(q.toLowerCase()) && c.status === 'Ativo').slice(0, 8);
+  box.innerHTML = res.map(c => `<div onmousedown="selecionarClienteTarefa('${c.id}')"
+    style="padding:10px 14px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--border)"
+    onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">${esc(c.nome)}</div>`).join('') ||
+    '<div style="padding:10px 14px;font-size:13px;color:var(--text3)">Nenhum cliente encontrado</div>';
+  box.style.display = 'block';
+}
+function selecionarClienteTarefa(id) {
+  const c = DB.clientes.find(x => x.id === id);
+  document.getElementById('tf-cliente-id').value = id;
+  document.getElementById('tf-cliente-search').value = c ? c.nome : '';
+  document.getElementById('tf-cliente-results').style.display = 'none';
+}
+
+function openTarefa(id) {
+  if (!tarefasTabelaOk) { avisoTabelaTarefas(); return; }
+  const t = id ? DB.tarefas.find(x => x.id === id) : null;
+  const c = t && t.clienteId ? DB.clientes.find(x => x.id === t.clienteId) : null;
+  document.getElementById('tf-modal-title').textContent = t ? '✎ Editar Tarefa' : '✅ Nova Tarefa';
+  document.getElementById('tf-id').value = t ? t.id : '';
+  document.getElementById('tf-titulo').value = t ? t.titulo : '';
+  document.getElementById('tf-cliente-id').value = t ? (t.clienteId || '') : '';
+  document.getElementById('tf-cliente-search').value = c ? c.nome : '';
+  document.getElementById('tf-cliente-results').style.display = 'none';
+  document.getElementById('tf-responsavel').value = t ? t.responsavel : (tfFiltroResp !== 'todos' && tfFiltroResp !== '__sem__' ? tfFiltroResp : '');
+  document.getElementById('tf-prazo').value = t ? t.prazo : hojeYmd();
+  document.getElementById('tf-prioridade').value = t ? t.prioridade : 'normal';
+  document.getElementById('tf-repetir').value = t ? t.repetir : 'nao';
+  document.getElementById('tf-obs').value = t ? t.obs : '';
+  document.getElementById('tf-responsaveis').innerHTML = listaResponsaveis().map(r => `<option value="${esc(r)}">`).join('');
+  openModal('modal-tarefa');
+  setTimeout(() => document.getElementById('tf-titulo').focus(), 50);
+}
+
+async function salvarTarefa() {
+  const id = document.getElementById('tf-id').value;
+  const titulo = document.getElementById('tf-titulo').value.trim();
+  const prazo = document.getElementById('tf-prazo').value;
+  if (!titulo) { showToast('Diga o que precisa ser feito', 'error'); return; }
+  if (!prazo) { showToast('Informe o prazo', 'error'); return; }
+  const obj = {
+    titulo,
+    cliente_id: document.getElementById('tf-cliente-id').value || null,
+    responsavel: document.getElementById('tf-responsavel').value.trim() || null,
+    prazo,
+    prioridade: document.getElementById('tf-prioridade').value,
+    repetir: document.getElementById('tf-repetir').value,
+    obs: document.getElementById('tf-obs').value.trim() || null
+  };
+  let resp;
+  if (id) {
+    resp = await window._supabase.from('tarefas').update(obj).eq('id', id).select().single();
+  } else {
+    const user = await window._supabase.auth.getUser();
+    resp = await window._supabase.from('tarefas').insert({ ...obj, usuario_id: user.data.user.id, status: 'a_fazer' }).select().single();
+  }
+  if (resp.error) { showToast('Erro ao salvar: ' + resp.error.message, 'error'); return; }
+  const nova = mapTarefa(resp.data);
+  if (id) DB.tarefas = DB.tarefas.map(x => x.id === id ? nova : x);
+  else DB.tarefas.push(nova);
+  saveDB();
+  closeModal('modal-tarefa');
+  showToast(id ? 'Tarefa atualizada!' : 'Tarefa criada!', 'success');
+  renderPage('tarefas');
+  updateBadges();
+}
+
+async function mudarStatusTarefa(id, status) {
+  const t = DB.tarefas.find(x => x.id === id);
+  if (!t) return;
+  const upd = { status, concluida_em: status === 'feita' ? new Date().toISOString() : null };
+  const { error } = await window._supabase.from('tarefas').update(upd).eq('id', id);
+  if (error) { showToast('Erro ao atualizar: ' + error.message, 'error'); return; }
+  t.status = status; t.concluidaEm = upd.concluida_em;
+
+  // Tarefa mensal concluída → cria a do próximo mês (se ainda não existir)
+  if (status === 'feita' && t.repetir === 'mensal') {
+    const proxPrazo = somarUmMes(t.prazo);
+    const jaExiste = DB.tarefas.some(x => x.id !== t.id && x.titulo === t.titulo && x.clienteId === t.clienteId && x.prazo === proxPrazo);
+    if (!jaExiste) {
+      const user = await window._supabase.auth.getUser();
+      const { data, error: e2 } = await window._supabase.from('tarefas').insert({
+        usuario_id: user.data.user.id, titulo: t.titulo, cliente_id: t.clienteId || null,
+        responsavel: t.responsavel || null, prazo: proxPrazo, prioridade: t.prioridade,
+        repetir: 'mensal', obs: t.obs || null, status: 'a_fazer'
+      }).select().single();
+      if (!e2 && data) {
+        DB.tarefas.push(mapTarefa(data));
+        showToast(`Feita! A próxima ficou para ${new Date(proxPrazo + 'T12:00').toLocaleDateString('pt-BR')} 🔁`, 'success');
+      }
+    } else {
+      showToast('Tarefa concluída! ✓', 'success');
+    }
+  } else {
+    showToast(status === 'feita' ? 'Tarefa concluída! ✓' : status === 'fazendo' ? 'Bom trabalho! Em andamento ⚙️' : 'Tarefa reaberta', 'success');
+  }
+  saveDB();
+  if (currentPage === 'tarefas') renderPage('tarefas'); else renderPage(currentPage);
+  updateBadges();
+}
+
+function excluirTarefa(id) {
+  customConfirm('Excluir esta tarefa?').then(async ok => {
+    if (!ok) return;
+    const { error } = await window._supabase.from('tarefas').delete().eq('id', id);
+    if (error) { showToast('Erro ao excluir: ' + error.message, 'error'); return; }
+    DB.tarefas = DB.tarefas.filter(x => x.id !== id);
+    saveDB();
+    showToast('Tarefa removida', 'info');
+    renderPage('tarefas');
+    updateBadges();
+  });
+}
+
+// ============================================================
+// LEITOR DE XML (NF-e, NFC-e, CT-e e NFS-e) — tudo no navegador
+// ============================================================
+let xmlNotas = [];          // notas lidas
+let xmlCanceladas = new Set();
+let xmlClienteId = '';
+let xmlFiltro = 'todas';
+let xmlArquivosLidos = 0;
+let xmlErros = [];
+
+function xTag(root, ...nomes) {
+  // procura a 1ª ocorrência de um caminho de tags (ignora namespace)
+  let node = root;
+  for (const n of nomes) {
+    if (!node) return null;
+    node = node.getElementsByTagNameNS('*', n)[0] || node.getElementsByTagName(n)[0] || null;
+  }
+  return node;
+}
+function xTxt(root, ...nomes) { const n = xTag(root, ...nomes); return n ? n.textContent.trim() : ''; }
+function xNum(root, ...nomes) { const v = xTxt(root, ...nomes); return v ? parseFloat(v.replace(',', '.')) || 0 : 0; }
+function xDoc(node) { return node ? (xTxt(node, 'CNPJ') || xTxt(node, 'Cnpj') || xTxt(node, 'CPF') || xTxt(node, 'Cpf')) : ''; }
+
+function interpretarXml(texto, nomeArquivo) {
+  const doc = new DOMParser().parseFromString(texto, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('arquivo não é um XML válido');
+
+  // Evento de cancelamento de NF-e / CT-e
+  const tpEvento = xTxt(doc, 'tpEvento');
+  if (tpEvento === '110111') {
+    const ch = xTxt(doc, 'chNFe') || xTxt(doc, 'chCTe');
+    if (ch) xmlCanceladas.add(ch);
+    return 'evento';
+  }
+
+  // NF-e / NFC-e
+  const infNFe = xTag(doc, 'infNFe');
+  if (infNFe) {
+    const ide = xTag(infNFe, 'ide'), emit = xTag(infNFe, 'emit'), dest = xTag(infNFe, 'dest');
+    const tot = xTag(infNFe, 'ICMSTot');
+    const chave = (infNFe.getAttribute('Id') || '').replace(/^NFe/, '') || xTxt(doc, 'chNFe');
+    const cStat = xTxt(doc, 'protNFe', 'cStat');
+    if (['101','135','151','155'].includes(cStat)) xmlCanceladas.add(chave);
+    const cfops = [...new Set([...infNFe.getElementsByTagNameNS('*','CFOP')].map(n => n.textContent.trim()))];
+    return {
+      modelo: xTxt(ide,'mod') === '65' ? 'NFC-e' : 'NF-e',
+      chave, numero: xTxt(ide,'nNF'), serie: xTxt(ide,'serie'),
+      data: (xTxt(ide,'dhEmi') || xTxt(ide,'dEmi')).slice(0,10),
+      tpNF: xTxt(ide,'tpNF'), // 0 entrada, 1 saída (do ponto de vista do emitente)
+      emitDoc: soDigitos(xDoc(emit)), emitNome: xTxt(emit,'xNome'),
+      destDoc: soDigitos(xDoc(dest)), destNome: xTxt(dest,'xNome') || (xTxt(ide,'mod') === '65' ? 'Consumidor' : ''),
+      valor: xNum(tot,'vNF'), icms: xNum(tot,'vICMS'), ipi: xNum(tot,'vIPI'),
+      pis: xNum(tot,'vPIS'), cofins: xNum(tot,'vCOFINS'),
+      cfop: cfops.join(', '), arquivo: nomeArquivo
+    };
+  }
+
+  // CT-e
+  const infCte = xTag(doc, 'infCte');
+  if (infCte) {
+    const ide = xTag(infCte,'ide'), emit = xTag(infCte,'emit');
+    const toma = xTag(infCte,'toma4') || xTag(infCte,'rem');
+    const chave = (infCte.getAttribute('Id') || '').replace(/^CTe/, '');
+    const cStat = xTxt(doc, 'protCTe', 'cStat');
+    if (['101','135'].includes(cStat)) xmlCanceladas.add(chave);
+    return {
+      modelo: 'CT-e', chave, numero: xTxt(ide,'nCT'), serie: xTxt(ide,'serie'),
+      data: xTxt(ide,'dhEmi').slice(0,10), tpNF: '1',
+      emitDoc: soDigitos(xDoc(emit)), emitNome: xTxt(emit,'xNome'),
+      destDoc: soDigitos(xDoc(toma)), destNome: xTxt(toma,'xNome'),
+      valor: xNum(infCte,'vPrest','vTPrest'), icms: xNum(infCte,'vICMS'), ipi: 0, pis: 0, cofins: 0,
+      cfop: xTxt(ide,'CFOP'), arquivo: nomeArquivo
+    };
+  }
+
+  // NFS-e Padrão Nacional
+  const infNFSe = xTag(doc, 'infNFSe');
+  if (infNFSe) {
+    const emit = xTag(infNFSe,'emit'), toma = xTag(doc,'toma');
+    return {
+      modelo: 'NFS-e', chave: (infNFSe.getAttribute('Id') || '').replace(/^NFS/, '') || ('nfse-' + xTxt(infNFSe,'nNFSe') + '-' + soDigitos(xDoc(emit))),
+      numero: xTxt(infNFSe,'nNFSe'), serie: '', data: (xTxt(infNFSe,'dhProc') || xTxt(doc,'dhEmi')).slice(0,10), tpNF: '1',
+      emitDoc: soDigitos(xDoc(emit)), emitNome: xTxt(emit,'xNome'),
+      destDoc: soDigitos(xDoc(toma)), destNome: xTxt(toma,'xNome'),
+      valor: xNum(doc,'vServ') || xNum(infNFSe,'vLiq'), icms: 0, ipi: 0, pis: 0, cofins: 0,
+      iss: xNum(infNFSe,'vISSQN'), cfop: '', arquivo: nomeArquivo
+    };
+  }
+
+  // NFS-e ABRASF (maioria das prefeituras)
+  const infNfse = xTag(doc, 'InfNfse');
+  if (infNfse) {
+    const prest = xTag(infNfse,'PrestadorServico') || xTag(doc,'Prestador');
+    const tom = xTag(infNfse,'TomadorServico') || xTag(doc,'Tomador') || xTag(doc,'TomadorServico');
+    const numero = xTxt(infNfse,'Numero');
+    const prestDoc = soDigitos(xDoc(xTag(prest,'IdentificacaoPrestador') || prest) || xDoc(xTag(doc,'Prestador')));
+    if (xTag(doc,'NfseCancelamento') || xTag(doc,'CancelamentoNfse')) xmlCanceladas.add('nfse-' + numero + '-' + prestDoc);
+    return {
+      modelo: 'NFS-e', chave: 'nfse-' + numero + '-' + prestDoc,
+      numero, serie: '', data: (xTxt(infNfse,'DataEmissao') || xTxt(doc,'DataEmissao')).slice(0,10), tpNF: '1',
+      emitDoc: prestDoc, emitNome: xTxt(prest,'RazaoSocial') || xTxt(prest,'NomeFantasia'),
+      destDoc: soDigitos(xDoc(xTag(tom,'IdentificacaoTomador') || tom)), destNome: xTxt(tom,'RazaoSocial'),
+      valor: xNum(doc,'Valores','ValorServicos') || xNum(infNfse,'ValorLiquidoNfse'), icms: 0, ipi: 0, pis: xNum(doc,'ValorPis'), cofins: xNum(doc,'ValorCofins'),
+      iss: xNum(doc,'ValorIss'), cfop: '', arquivo: nomeArquivo
+    };
+  }
+
+  throw new Error('tipo de XML não reconhecido');
+}
+
+async function carregarJSZip() {
+  if (window.JSZip) return window.JSZip;
+  await new Promise((ok, falha) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.onload = ok; s.onerror = () => falha(new Error('não foi possível carregar o leitor de ZIP (sem internet?)'));
+    document.head.appendChild(s);
+  });
+  return window.JSZip;
+}
+
+async function lerArquivosXml(fileList) {
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  const status = document.getElementById('xml-status');
+  if (status) status.textContent = 'Lendo arquivos...';
+  const textos = []; // {nome, texto}
+  for (const f of files) {
+    try {
+      if (/\.zip$/i.test(f.name)) {
+        const JSZip = await carregarJSZip();
+        const zip = await JSZip.loadAsync(f);
+        const entradas = Object.values(zip.files).filter(e => !e.dir && /\.xml$/i.test(e.name));
+        for (const e of entradas) textos.push({ nome: e.name.split('/').pop(), texto: await e.async('string') });
+      } else {
+        textos.push({ nome: f.name, texto: await f.text() });
+      }
+    } catch (e) {
+      xmlErros.push(`${f.name}: ${e.message}`);
+    }
+  }
+  const chaves = new Set(xmlNotas.map(n => n.chave));
+  let novas = 0, repetidas = 0;
+  for (const { nome, texto } of textos) {
+    xmlArquivosLidos++;
+    try {
+      const r = interpretarXml(texto, nome);
+      if (r === 'evento') continue;
+      if (r.chave && chaves.has(r.chave)) { repetidas++; continue; }
+      chaves.add(r.chave);
+      xmlNotas.push(r); novas++;
+    } catch (e) {
+      xmlErros.push(`${nome}: ${e.message}`);
+    }
+  }
+  // Se nenhum cliente escolhido, tenta descobrir pelo CNPJ mais frequente
+  if (!xmlClienteId) {
+    const cont = {};
+    xmlNotas.forEach(n => { [n.emitDoc, n.destDoc].forEach(d => { if (d) cont[d] = (cont[d]||0) + 1; }); });
+    const achado = DB.clientes
+      .map(c => ({ c, n: cont[soDigitos(c.doc || c.cpf_cnpj)] || 0 }))
+      .filter(x => x.n > 0).sort((a,b) => b.n - a.n)[0];
+    if (achado) xmlClienteId = achado.c.id;
+  }
+  showToast(`${novas} nota(s) lida(s)${repetidas ? ` · ${repetidas} repetida(s) ignorada(s)` : ''}`, novas ? 'success' : 'warning');
+  renderPage('leitor-xml');
+}
+
+function limparLeitorXml() {
+  xmlNotas = []; xmlCanceladas = new Set(); xmlClienteId = ''; xmlFiltro = 'todas'; xmlArquivosLidos = 0; xmlErros = [];
+  renderPage('leitor-xml');
+}
+
+function classificarNotasXml() {
+  const cli = xmlClienteId ? DB.clientes.find(c => c.id === xmlClienteId) : null;
+  const docCli = cli ? soDigitos(cli.doc || cli.cpf_cnpj) : '';
+  return xmlNotas.map(n => {
+    let lado = 'outra';
+    if (docCli && n.emitDoc === docCli) lado = 'emitida';
+    else if (docCli && n.destDoc === docCli) lado = 'recebida';
+    else if (!docCli) lado = 'emitida';
+    return { ...n, lado, cancelada: xmlCanceladas.has(n.chave) };
+  }).sort((a,b) => (a.data||'').localeCompare(b.data||'') || (parseInt(a.numero)||0) - (parseInt(b.numero)||0));
+}
+
+function renderLeitorXml() {
+  const cli = xmlClienteId ? DB.clientes.find(c => c.id === xmlClienteId) : null;
+  const notas = classificarNotasXml();
+  const validas = notas.filter(n => !n.cancelada);
+  const emitidas = validas.filter(n => n.lado === 'emitida');
+  const recebidas = validas.filter(n => n.lado === 'recebida');
+  const outras = validas.filter(n => n.lado === 'outra');
+  const canceladas = notas.filter(n => n.cancelada);
+  const soma = arr => arr.reduce((s,n) => s + n.valor, 0);
+
+  // Por mês (somente notas válidas do cliente)
+  const porMes = {};
+  validas.filter(n => n.lado !== 'outra').forEach(n => {
+    const k = (n.data || '????-??').slice(0,7);
+    porMes[k] = porMes[k] || { emitidas:0, recebidas:0, qtd:0 };
+    porMes[k][n.lado === 'emitida' ? 'emitidas' : 'recebidas'] += n.valor;
+    porMes[k].qtd++;
+  });
+  const meses = Object.keys(porMes).sort();
+  const nomeMes = k => { const [a,m] = k.split('-'); return m && MESES[parseInt(m)-1] ? `${MESES[parseInt(m)-1]}/${a}` : k; };
+
+  const lista = notas.filter(n => xmlFiltro === 'todas' ? true : xmlFiltro === 'canceladas' ? n.cancelada : (!n.cancelada && n.lado === xmlFiltro));
+  const ladoBadge = n => n.cancelada ? '<span class="badge badge-red">Cancelada</span>'
+    : n.lado === 'emitida' ? '<span class="badge badge-green">Emitida</span>'
+    : n.lado === 'recebida' ? '<span class="badge badge-blue">Recebida</span>'
+    : '<span class="badge badge-gray">Outra empresa</span>';
+
+  return `
+  <div style="margin-bottom:20px">
+    <div style="font-size:20px;font-weight:700;margin-bottom:6px">Leitor de XML</div>
+    <div style="font-size:13px;color:var(--text3)">Solte os XML (ou um .zip) de NF-e, NFC-e, CT-e ou NFS-e e veja o faturamento na hora. 🔒 Os arquivos são lidos só no seu navegador — nada é enviado para a internet.</div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-body">
+      <label id="xml-drop" for="xml-input"
+        style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:28px 16px;border:2px dashed var(--border2);border-radius:12px;cursor:pointer;text-align:center;transition:all .15s"
+        ondragover="event.preventDefault();this.style.borderColor='var(--accent2)';this.style.background='var(--accent-glow)'"
+        ondragleave="this.style.borderColor='';this.style.background=''"
+        ondrop="event.preventDefault();this.style.borderColor='';this.style.background='';lerArquivosXml(event.dataTransfer.files)">
+        <div style="font-size:30px">📂</div>
+        <div style="font-weight:600;font-size:14px">Arraste os arquivos aqui ou clique para escolher</div>
+        <div style="font-size:12px;color:var(--text3)" id="xml-status">Aceita vários .xml de uma vez ou arquivos .zip</div>
+      </label>
+      <input id="xml-input" type="file" accept=".xml,.zip,text/xml,application/zip" multiple style="display:none" onchange="lerArquivosXml(this.files);this.value=''">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px">
+        <label class="form-label" style="margin:0">Cliente:</label>
+        <select class="form-input" style="max-width:320px" onchange="xmlClienteId=this.value;renderPage('leitor-xml')">
+          <option value="">— Escolha o cliente dono das notas —</option>
+          ${DB.clientes.filter(c => c.status === 'Ativo').map(c => `<option value="${c.id}" ${c.id===xmlClienteId?'selected':''}>${esc(c.nome)}${c.doc ? ' · ' + esc(c.doc) : ''}</option>`).join('')}
+        </select>
+        ${xmlNotas.length ? `<button class="btn btn-secondary btn-sm" onclick="exportarXmlCsv()">⬇ Baixar planilha (CSV)</button>
+        <button class="btn btn-danger btn-sm" onclick="limparLeitorXml()">Limpar</button>` : ''}
+      </div>
+      ${cli && !soDigitos(cli.doc) ? `<div style="font-size:12px;color:var(--yellow);margin-top:8px">⚠️ Este cliente está sem CNPJ/CPF no cadastro — não dá para separar emitidas de recebidas.</div>` : ''}
+      ${xmlErros.length ? `<details style="margin-top:10px;font-size:12px;color:var(--red)"><summary>${xmlErros.length} arquivo(s) não lido(s)</summary><div style="margin-top:6px;color:var(--text3)">${xmlErros.slice(0,50).map(esc).join('<br>')}</div></details>` : ''}
+    </div>
+  </div>
+
+  ${xmlNotas.length ? `
+  <div class="stats-grid">
+    <div class="stat-card green"><div class="stat-icon green">↑</div><div class="stat-value" style="font-size:18px">${brl(soma(emitidas))}</div><div class="stat-label">${emitidas.length} emitida(s) — faturamento</div></div>
+    <div class="stat-card blue"><div class="stat-icon blue">↓</div><div class="stat-value" style="font-size:18px">${brl(soma(recebidas))}</div><div class="stat-label">${recebidas.length} recebida(s) — compras</div></div>
+    <div class="stat-card red"><div class="stat-icon red">✕</div><div class="stat-value">${canceladas.length}</div><div class="stat-label">Cancelada(s) — fora da soma</div></div>
+    <div class="stat-card purple"><div class="stat-icon purple">📄</div><div class="stat-value">${xmlNotas.length}</div><div class="stat-label">Notas lidas</div></div>
+  </div>
+  ${outras.length && cli ? `<div class="alerta-banner"><div style="font-size:20px">⚠️</div><div class="alerta-banner-text"><strong>${outras.length} nota(s) não são deste cliente</strong>O CNPJ do cliente não aparece nelas nem como emitente nem como destinatário. Confira se escolheu o cliente certo.</div></div>` : ''}
+  ${meses.length ? `<div class="card" style="margin-bottom:14px">
+    <div class="card-header"><div class="card-title">📊 Resumo por mês</div></div>
+    <div class="card-body" style="padding:0;overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead><tr style="text-align:left;color:var(--text3);font-size:11px;text-transform:uppercase"><th style="padding:10px 14px">Mês</th><th>Notas</th><th>Emitidas</th><th>Recebidas</th></tr></thead>
+        <tbody>${meses.map(k => `<tr style="border-top:1px solid var(--border)"><td style="padding:10px 14px">${nomeMes(k)}</td><td>${porMes[k].qtd}</td><td style="color:var(--green)">${brl(porMes[k].emitidas)}</td><td>${brl(porMes[k].recebidas)}</td></tr>`).join('')}</tbody>
+      </table>
+    </div>
+  </div>` : ''}
+  <div class="card">
+    <div class="card-header" style="flex-wrap:wrap;gap:8px">
+      <div class="card-title">🧾 Notas</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${[['todas','Todas'],['emitida','Emitidas'],['recebida','Recebidas'],['canceladas','Canceladas']].map(([v,l]) => `<button class="btn ${xmlFiltro===v?'btn-primary':'btn-secondary'} btn-sm" onclick="xmlFiltro='${v}';renderPage('leitor-xml')">${l}</button>`).join('')}
+      </div>
+    </div>
+    <div class="card-body" style="padding:0;overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:12px;min-width:640px">
+        <thead><tr style="text-align:left;color:var(--text3);font-size:11px;text-transform:uppercase"><th style="padding:10px 14px">Data</th><th>Tipo</th><th>Nº</th><th>Emitente</th><th>Destinatário</th><th style="text-align:right">Valor</th><th style="padding-right:14px"></th></tr></thead>
+        <tbody>${lista.slice(0, 500).map(n => `<tr style="border-top:1px solid var(--border);${n.cancelada?'opacity:0.55':''}">
+          <td style="padding:9px 14px;white-space:nowrap">${n.data ? new Date(n.data+'T12:00').toLocaleDateString('pt-BR') : '-'}</td>
+          <td>${n.modelo}</td><td>${esc(n.numero)}</td>
+          <td>${esc(n.emitNome || n.emitDoc)}</td><td>${esc(n.destNome || n.destDoc || '-')}</td>
+          <td style="text-align:right;white-space:nowrap;${n.cancelada?'text-decoration:line-through':''}">${brl(n.valor)}</td>
+          <td style="padding-right:14px">${ladoBadge(n)}</td>
+        </tr>`).join('')}</tbody>
+      </table>
+      ${lista.length > 500 ? `<div style="padding:10px 14px;font-size:12px;color:var(--text3)">Mostrando 500 de ${lista.length}. Baixe a planilha para ver todas.</div>` : ''}
+      ${!lista.length ? `<div style="padding:18px;font-size:12px;color:var(--text3);text-align:center">Nenhuma nota neste filtro.</div>` : ''}
+    </div>
+  </div>` : `<div class="empty"><div class="empty-icon">🧾</div><div class="empty-text">Nenhuma nota lida ainda</div><div class="empty-sub">Peça os XML do mês para o cliente e solte aqui.</div></div>`}`;
+}
+
+function exportarXmlCsv() {
+  const cli = xmlClienteId ? DB.clientes.find(c => c.id === xmlClienteId) : null;
+  const notas = classificarNotasXml();
+  const num = v => (Number(v) || 0).toFixed(2).replace('.', ',');
+  const cel = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const cab = ['Data','Tipo','Número','Série','Situação','Lado','Emitente CNPJ/CPF','Emitente','Destinatário CNPJ/CPF','Destinatário','CFOP','Valor','ICMS','IPI','PIS','COFINS','ISS','Chave','Arquivo'];
+  const linhas = notas.map(n => [
+    n.data ? new Date(n.data+'T12:00').toLocaleDateString('pt-BR') : '', n.modelo, n.numero, n.serie,
+    n.cancelada ? 'Cancelada' : 'Autorizada', n.lado === 'emitida' ? 'Emitida' : n.lado === 'recebida' ? 'Recebida' : 'Outra',
+    n.emitDoc, n.emitNome, n.destDoc, n.destNome, n.cfop,
+    num(n.valor), num(n.icms), num(n.ipi), num(n.pis), num(n.cofins), num(n.iss), n.chave, n.arquivo
+  ].map(cel).join(';'));
+  const csv = '﻿' + [cab.map(cel).join(';'), ...linhas].join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `notas-${(cli ? cli.nome : 'xml').replace(/[^\w\-]+/g, '_')}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 // ============================================================
@@ -3862,7 +4537,7 @@ window.addEventListener('load', async () => {
     renderPage('dashboard');
     updateBadges();
     setTimeout(() => {
-      const nAlertas = getImpostosVencendoEm(1).length + getHonorariosVencendoEm(3).length;
+      const nAlertas = getImpostosVencendoEm(1).length + getHonorariosVencendoEm(3).length + tarefasAtrasadasOuHoje().length;
       if (nAlertas > 0) showToast(`🔔 Você tem ${nAlertas} alerta(s) pendente(s)!`, 'warning');
       if (!dadosEmpresa) showToast('⚠️ Cadastre os dados da sua empresa em "Minha Empresa"!', 'warning');
     }, 800);
