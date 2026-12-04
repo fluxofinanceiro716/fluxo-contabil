@@ -3403,12 +3403,7 @@ async function salvarCliente() {
     const limite = await verificarLimiteClientes();
     if (!limite.permitido) {
       closeModal('modal-cliente');
-      showToast(`⚠️ Limite do seu plano atingido (${limite.atual}/${limite.maximo} clientes). Entre em contato para fazer upgrade!`, 'error');
-      setTimeout(() => {
-        if (confirm(`Você atingiu o limite de ${limite.maximo} clientes do seu plano.\n\nDeseja fazer upgrade? Entre em contato pelo WhatsApp.`)) {
-          window.open('https://wa.me/5569992368590?text=Olá!%20Quero%20fazer%20upgrade%20do%20meu%20plano%20no%20Fluxo%20Contábil', '_blank');
-        }
-      }, 300);
+      showToast(`⚠️ Limite do seu plano atingido (${limite.atual}/${limite.maximo} clientes). Fale com o responsável pelo sistema para aumentar o plano.`, 'error');
       return;
     }
   }
