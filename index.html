@@ -749,7 +749,7 @@ textarea.form-input{min-height:84px;}
         </div>
         <div class="form-group"><label class="form-label">Telefone / WhatsApp</label><input id="f-telefone" class="form-input" placeholder="(00) 00000-0000"></div>
         <div class="form-group"><label class="form-label">Email</label><input id="f-email" class="form-input" type="email" placeholder="email@empresa.com"></div>
-        <div class="form-group form-full"><label class="form-label">Chave PIX para pagamento <span style="font-weight:400;text-transform:none;letter-spacing:0">(sai no recibo)</span></label><input id="f-pix" class="form-input" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" autocomplete="off"></div>
+        <div class="form-group form-full"><label class="form-label">Chave PIX para pagamento <span style="font-weight:400;text-transform:none;letter-spacing:0">(sai no recibo)</span></label><input id="f-pix" class="form-input" placeholder="Deixe vazio para usar a chave do escritório (Minha Empresa)" autocomplete="off"></div>
         <div class="form-group form-full"><label class="form-label">Endereço</label><input id="f-endereco" class="form-input" placeholder="Rua, número, bairro, cidade"></div>
         <div class="form-group"><label class="form-label">Data de Início</label><input id="f-inicio" class="form-input" type="date"></div>
         <div class="form-group"><label class="form-label">Status</label>
@@ -2939,6 +2939,8 @@ async function renderMinhaEmpresa() {
         <div class="form-group"><label class="form-label">Telefone</label><input id="emp-telefone" class="form-input" placeholder="(00) 00000-0000" value="${dadosEmpresa?.telefone||''}"></div>
         <div class="form-group form-full"><label class="form-label">Endereço</label><input id="emp-endereco" class="form-input" placeholder="Rua, número, bairro, cidade - UF" value="${dadosEmpresa?.endereco||''}"></div>
         <div class="form-group form-full"><label class="form-label">Email</label><input id="emp-email" class="form-input" type="email" placeholder="contato@suacontabilidade.com" value="${dadosEmpresa?.email||''}"></div>
+        <div class="form-group form-full"><label class="form-label">Chave PIX do escritório <span style="font-weight:400;text-transform:none;letter-spacing:0">(sai em todos os recibos)</span></label><input id="emp-pix" class="form-input" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" autocomplete="off" value="${esc(dadosEmpresa?.chave_pix||'')}">
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">Se um cliente tiver uma chave própria no cadastro dele, o recibo dele usa a chave do cliente.</div></div>
       </div>
       <div style="margin-top:20px">
         <button class="btn btn-primary" onclick="salvarEmpresa()">Salvar Dados</button>
@@ -2959,6 +2961,8 @@ async function salvarEmpresa() {
     endereco: document.getElementById('emp-endereco').value.trim(),
     email: document.getElementById('emp-email').value.trim()
   };
+  const pixEmp = document.getElementById('emp-pix').value.trim();
+  if (pixEmp || (dadosEmpresa && dadosEmpresa.chave_pix)) obj.chave_pix = pixEmp || null;
   if (dadosEmpresa) {
     const { data, error } = await window._supabase.from('empresas').update(obj).eq('usuario_id', user.data.user.id).select().single();
     if (error) { showToast('Erro ao salvar: ' + error.message,'error'); return; }
@@ -3220,7 +3224,8 @@ function tipoChavePix(chave) {
   return 'Chave';
 }
 function blocoPixRecibo(c) {
-  const chave = (c && c.chave_pix || '').trim();
+  // Chave do cliente tem prioridade; se não tiver, usa a do escritório (Minha Empresa)
+  const chave = ((c && c.chave_pix) || (dadosEmpresa && dadosEmpresa.chave_pix) || '').trim();
   if (!chave) return '';
   const seguro = chave.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   return `<div style="display:flex;align-items:center;gap:16px;background:#effaf6;border:2px dashed #32bcad;border-radius:12px;padding:16px 20px;margin:0 0 24px;page-break-inside:avoid">
