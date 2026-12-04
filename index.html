@@ -749,6 +749,7 @@ textarea.form-input{min-height:84px;}
         </div>
         <div class="form-group"><label class="form-label">Telefone / WhatsApp</label><input id="f-telefone" class="form-input" placeholder="(00) 00000-0000"></div>
         <div class="form-group"><label class="form-label">Email</label><input id="f-email" class="form-input" type="email" placeholder="email@empresa.com"></div>
+        <div class="form-group form-full"><label class="form-label">Chave PIX para pagamento <span style="font-weight:400;text-transform:none;letter-spacing:0">(sai no recibo)</span></label><input id="f-pix" class="form-input" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" autocomplete="off"></div>
         <div class="form-group form-full"><label class="form-label">Endereço</label><input id="f-endereco" class="form-input" placeholder="Rua, número, bairro, cidade"></div>
         <div class="form-group"><label class="form-label">Data de Início</label><input id="f-inicio" class="form-input" type="date"></div>
         <div class="form-group"><label class="form-label">Status</label>
@@ -1145,13 +1146,7 @@ async function loadDB() {
 
     const { data: clientes } = await window._supabase
       .from('clientes').select('*').order('nome', { ascending: true });
-    if (clientes) {
-      DB.clientes = clientes.map(c => ({
-        ...c, doc: c.cpf_cnpj,
-        honorario: parseFloat(c.honorario) || 0,
-        vencimento: parseInt(c.vencimento) || 10
-      }));
-    }
+    if (clientes) DB.clientes = clientes.map(mapCliente);
 
     const { data: impostos } = await window._supabase
       .from('impostos').select('*');
@@ -1226,6 +1221,14 @@ const { data: funcionarios } = await window._supabase
   } catch(e) {
     console.error('Erro ao carregar dados:', e);
   }
+}
+// Converte a linha do banco no formato usado pelas telas (doc = CPF/CNPJ)
+function mapCliente(c) {
+  return {
+    ...c, doc: c.cpf_cnpj || '',
+    honorario: parseFloat(c.honorario) || 0,
+    vencimento: parseInt(c.vencimento) || 10
+  };
 }
 function saveDB() {
   localStorage.setItem('fluxo_contabil_db_v2', JSON.stringify(DB));
@@ -3205,6 +3208,33 @@ function imprimirRelatorio() {
   janela.document.close();
 }
 
+// Bloco "Pague com PIX" que sai no recibo, quando o cliente tem chave PIX cadastrada
+function tipoChavePix(chave) {
+  const k = String(chave || '').trim();
+  const dig = k.replace(/\D/g, '');
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(k)) return 'E-mail';
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(k)) return 'Chave aleatória';
+  if (/^\+/.test(k) || (/^\(?\d{2}\)?\s?9?\d{4}-?\d{4}$/.test(k) && !/^\d{11}$/.test(k))) return 'Telefone';
+  if (dig.length === 14 && !/[a-z]/i.test(k)) return 'CNPJ';
+  if (dig.length === 11 && !/[a-z]/i.test(k)) return 'CPF ou telefone';
+  return 'Chave';
+}
+function blocoPixRecibo(c) {
+  const chave = (c && c.chave_pix || '').trim();
+  if (!chave) return '';
+  const seguro = chave.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  return `<div style="display:flex;align-items:center;gap:16px;background:#effaf6;border:2px dashed #32bcad;border-radius:12px;padding:16px 20px;margin:0 0 24px;page-break-inside:avoid">
+    <div style="width:46px;height:46px;border-radius:12px;background:#32bcad;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linejoin="round"><path d="M12 2.5l4.2 4.2-4.2 4.2-4.2-4.2zM12 13.1l4.2 4.2-4.2 4.2-4.2-4.2zM6.7 7.8l4.2 4.2-4.2 4.2-4.2-4.2zM17.3 7.8l4.2 4.2-4.2 4.2-4.2-4.2z"/></svg>
+    </div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:10px;font-weight:700;color:#1f8f82;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px">Pague com PIX · ${tipoChavePix(chave)}</div>
+      <div style="font-size:18px;font-weight:800;color:#0f3d38;font-family:Consolas,monospace;word-break:break-all;user-select:all">${seguro}</div>
+      <div style="font-size:11px;color:#4d6f6a;margin-top:4px">Abra o app do seu banco, escolha <b>PIX → Pagar com chave</b> e cole a chave acima.</div>
+    </div>
+  </div>`;
+}
+
 function gerarRecibo(pagamentoId, clienteId) {
   const p = DB.pagamentos.find(x => x.id===pagamentoId);
   const c = DB.clientes.find(x => x.id===clienteId);
@@ -3353,6 +3383,8 @@ function gerarRecibo(pagamentoId, clienteId) {
         Forma de pagamento: <strong>${p.forma}</strong>.`}
       </div>
 
+      ${blocoPixRecibo(c)}
+
       <div class="assinaturas">
         <div class="assinatura">
           <div class="ass-linha"></div>
@@ -3379,7 +3411,7 @@ function gerarRecibo(pagamentoId, clienteId) {
 function openNovoCliente() {
   document.getElementById('f-id').value = '';
   document.getElementById('modal-cliente-title').textContent = 'Cadastrar Cliente';
-  ['f-nome','f-doc','f-responsavel','f-telefone','f-email','f-endereco','f-obs'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  ['f-nome','f-doc','f-responsavel','f-telefone','f-email','f-pix','f-endereco','f-obs'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
   document.getElementById('f-tipo').value = '';
   document.getElementById('f-atuacao').value = '';
   document.getElementById('f-status').value = 'Ativo';
@@ -3421,18 +3453,24 @@ async function salvarCliente() {
     vencimento: parseInt(document.getElementById('f-vencimento').value) || 10,
     obs: document.getElementById('f-obs').value.trim()
   };
+  // Chave PIX: só envia quando preenchida ou quando o cliente já tinha uma (para poder apagar)
+  const chavePix = document.getElementById('f-pix').value.trim();
+  const clienteAntes = isNovo ? null : DB.clientes.find(x => x.id === id);
+  if (chavePix || (clienteAntes && clienteAntes.chave_pix)) obj.chave_pix = chavePix || null;
   if (isNovo) {
     const user = await window._supabase.auth.getUser();
     obj.usuario_id = user.data.user.id;
     const { data, error } = await window._supabase.from('clientes').insert(obj).select().single();
     if (error) { showToast('Erro ao salvar: ' + error.message, 'error'); return; }
-    DB.clientes.push({...data, id: data.id});
-    if (data.status === 'Ativo') gerarObrigacoesCliente({...data, id: data.id});
+    const novo = mapCliente(data);
+    DB.clientes.push(novo);
+    DB.clientes.sort((a,b) => (a.nome||'').localeCompare(b.nome||''));
+    if (novo.status === 'Ativo') gerarObrigacoesCliente(novo);
   } else {
     const { data, error } = await window._supabase.from('clientes').update(obj).eq('id', id).select().single();
     if (error) { showToast('Erro ao atualizar: ' + error.message, 'error'); return; }
     const idx = DB.clientes.findIndex(x => x.id === id);
-    if (idx !== -1) DB.clientes[idx] = {...data, id: data.id};
+    if (idx !== -1) DB.clientes[idx] = mapCliente(data);
   }
   saveDB();
   closeModal('modal-cliente');
@@ -3468,6 +3506,7 @@ function editarCliente(id) {
   document.getElementById('f-atuacao').value = c.atuacao || '';
   document.getElementById('f-telefone').value = c.telefone || '';
   document.getElementById('f-email').value = c.email || '';
+  document.getElementById('f-pix').value = c.chave_pix || '';
   document.getElementById('f-endereco').value = c.endereco || '';
   document.getElementById('f-inicio').value = c.inicio || '';
   document.getElementById('f-status').value = c.status || 'Ativo';
@@ -3826,6 +3865,8 @@ td{padding:8px;border:1px solid #ddd;font-size:13px;}
         <tr class="total-row" style="background:#f0fff4"><td colspan="3" style="color:#1a7f3c">Total Recebido Líquido</td><td style="color:#1a7f3c">R$ ${totalLiquido.toLocaleString('pt-BR',{minimumFractionDigits:2})}</td><td></td></tr>` : ''}
       </tbody>
     </table>
+
+    ${blocoPixRecibo(c)}
 
     <div style="margin-top:40px;display:grid;grid-template-columns:1fr;gap:0;max-width:320px;margin-left:auto;margin-right:auto">
       <div class="ass-linha"></div>
