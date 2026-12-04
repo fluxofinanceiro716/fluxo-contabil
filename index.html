@@ -991,6 +991,22 @@ textarea.form-input{min-height:84px;}
 </div>
 </div>
 
+<!-- MODAL COBRANÇA EM LOTE -->
+<div class="modal-overlay" id="modal-cob-lote">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <div class="modal-title" id="cob-lote-title">📲 Cobrar em lote</div>
+      <button class="modal-close" onclick="closeModal('modal-cob-lote');renderPage(currentPage)">✕</button>
+    </div>
+    <div class="modal-body" id="cob-lote-body"></div>
+    <div class="modal-footer" style="flex-wrap:wrap">
+      <button class="btn btn-secondary btn-sm" onclick="zerarEnviadasLote()" title="Desmarcar todas como não enviadas" style="margin-right:auto">↺ Zerar enviadas</button>
+      <button class="btn btn-secondary" onclick="closeModal('modal-cob-lote');renderPage(currentPage)">Fechar</button>
+      <button class="btn btn-primary" id="cob-lote-proxima" onclick="enviarProximaCobranca()">📲 Enviar próxima</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL TAREFA -->
 <div class="modal-overlay" id="modal-tarefa">
   <div class="modal" style="max-width:480px">
@@ -2677,7 +2693,10 @@ function renderCobrancaHonorarios() {
     <div style="font-size:18px;font-weight:700">💰 Cobrança de Honorários</div>
   </div>
   ${renderCalendarioHonor()}
-  <div style="font-size:13px;color:var(--text3);margin-bottom:12px">Referência: <strong>${mesRef}</strong></div>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+    <div style="font-size:13px;color:var(--text3)">Referência: <strong>${mesRef}</strong></div>
+    ${(pendentes.length || cobrar.length) ? `<button class="btn btn-primary btn-sm" onclick="abrirCobrancaLote(${xHonorAno},${xHonorMes})">📲 ${pendentes.length ? `Cobrar todos os atrasados (${pendentes.length})` : `Lembrar todos (${cobrar.length})`}</button>` : ''}
+  </div>
   <div class="tabs">
     ${tabBtn('cobrar','Cobrar',cobrar.length,'badge-blue')}
     ${tabBtn('pendentes','Pendentes',pendentes.length,'badge-red')}
@@ -2690,13 +2709,186 @@ function renderCobrancaHonorarios() {
   </div>`;
 }
 
+// ============================================================
+// COBRANÇA PELO WHATSAPP (uma a uma ou em lote)
+// ============================================================
+const MSG_COBRANCA_PADRAO =
+`Olá, {responsavel}! Tudo bem?
+
+Passando para lembrar do honorário contábil de *{mes}* da {nome}, no valor de *{valor}*, com vencimento em {vencimento}.
+
+Para pagar via PIX, use a chave:
+*{pix}*
+
+Se já pagou, pode desconsiderar e nos enviar o comprovante. Obrigado!
+{escritorio}`;
+
+function lerMsgCobranca() {
+  try { return localStorage.getItem('fluxo_msg_cobranca') || MSG_COBRANCA_PADRAO; } catch(e) { return MSG_COBRANCA_PADRAO; }
+}
+function salvarMsgCobranca(txt) {
+  try { if (txt && txt.trim() && txt !== MSG_COBRANCA_PADRAO) localStorage.setItem('fluxo_msg_cobranca', txt); else localStorage.removeItem('fluxo_msg_cobranca'); } catch(e) {}
+}
+function telWhatsapp(c) {
+  let tel = String(c.telefone || '').replace(/\D/g, '');
+  if (tel.length < 10) return '';
+  if (!(tel.startsWith('55') && tel.length >= 12)) tel = '55' + tel;
+  return tel;
+}
+function montarMsgCobranca(c, ano, mes, modelo) {
+  const pix = ((c.chave_pix) || (dadosEmpresa && dadosEmpresa.chave_pix) || '').trim();
+  const dia = Math.min(c.vencimento || 10, new Date(ano, mes + 1, 0).getDate());
+  const venc = new Date(ano, mes, dia).toLocaleDateString('pt-BR');
+  let txt = modelo || lerMsgCobranca();
+  if (!pix) {
+    // Sem chave PIX: tira a linha da chave e a frase "Para pagar via PIX..." logo acima
+    const linhas = txt.split('\n'); const out = [];
+    linhas.forEach(l => {
+      if (l.includes('{pix}')) { if (out.length && /:\s*$/.test(out[out.length-1])) out.pop(); return; }
+      out.push(l);
+    });
+    txt = out.join('\n').replace(/\n{3,}/g, '\n\n');
+  }
+  const responsavel = (c.responsavel || '').trim().split(/\s+/)[0];
+  return txt
+    .replace(/\{responsavel\}/g, responsavel ? responsavel.charAt(0).toUpperCase() + responsavel.slice(1).toLowerCase() : '')
+    .replace(/\{nome\}/g, c.nome || '')
+    .replace(/\{valor\}/g, brl(c.honorario))
+    .replace(/\{mes\}/g, `${MESES[mes]}/${ano}`)
+    .replace(/\{vencimento\}/g, venc)
+    .replace(/\{pix\}/g, pix)
+    .replace(/\{escritorio\}/g, (dadosEmpresa && dadosEmpresa.nome) || '')
+    .replace(/Olá, !/, 'Olá!')
+    .trim();
+}
+function linkWhatsapp(c, texto) {
+  return `https://wa.me/${telWhatsapp(c)}?text=${encodeURIComponent(texto)}`;
+}
+
 function cobrarHonorarioWhatsapp(clienteId) {
   const c = DB.clientes.find(x => x.id===clienteId);
   if (!c) return;
-  const tel = (c.telefone||'').replace(/\D/g,'');
-  if (tel.length < 10) { showToast('Cliente sem telefone cadastrado','error'); return; }
-  const msg = encodeURIComponent('Olá! Referente ao honorário, tem alguma previsão de pagamento?');
-  window.open(`https://wa.me/55${tel}?text=${msg}`, '_blank');
+  if (!telWhatsapp(c)) { showToast('Cliente sem telefone cadastrado','error'); return; }
+  const usarMesTela = currentPage === 'cobranca-honorarios';
+  const ano = usarMesTela ? xHonorAno : new Date().getFullYear();
+  const mes = usarMesTela ? xHonorMes : new Date().getMonth();
+  window.open(linkWhatsapp(c, montarMsgCobranca(c, ano, mes)), '_blank');
+}
+
+// ---------- Lote ----------
+let loteCob = { ano: 0, mes: 0, incluirAVencer: false, editando: false };
+
+function chaveEnviadasLote() { return `fluxo_cob_enviadas_${loteCob.ano}_${loteCob.mes}`; }
+function lerEnviadasLote() { try { return JSON.parse(localStorage.getItem(chaveEnviadasLote()) || '[]'); } catch(e) { return []; } }
+function gravarEnviadasLote(ids) { try { localStorage.setItem(chaveEnviadasLote(), JSON.stringify(ids)); } catch(e) {} }
+
+function listaLoteCobranca() {
+  const { pendentes, cobrar } = calcHonorariosResumoMes(loteCob.ano, loteCob.mes);
+  return [...pendentes, ...(loteCob.incluirAVencer ? cobrar : [])].map(x => x.c);
+}
+
+function abrirCobrancaLote(ano, mes) {
+  const hoje = new Date();
+  loteCob = { ano: ano ?? hoje.getFullYear(), mes: mes ?? hoje.getMonth(), incluirAVencer: false, editando: false };
+  if (!listaLoteCobranca().length) {
+    const { cobrar } = calcHonorariosResumoMes(loteCob.ano, loteCob.mes);
+    if (cobrar.length) loteCob.incluirAVencer = true; // ninguém atrasado: já mostra quem vai vencer
+  }
+  renderCobrancaLote();
+  openModal('modal-cob-lote');
+}
+
+function renderCobrancaLote() {
+  const lista = listaLoteCobranca();
+  const enviadas = lerEnviadasLote();
+  const comTel = lista.filter(c => telWhatsapp(c));
+  const semTel = lista.filter(c => !telWhatsapp(c));
+  const nEnviadas = comTel.filter(c => enviadas.includes(c.id)).length;
+  const proxima = comTel.find(c => !enviadas.includes(c.id));
+  const total = lista.reduce((s,c) => s + (c.honorario||0), 0);
+  const { cobrar } = calcHonorariosResumoMes(loteCob.ano, loteCob.mes);
+  const pixOk = !!(dadosEmpresa && dadosEmpresa.chave_pix) || lista.every(c => c.chave_pix);
+  const exemplo = lista[0] ? montarMsgCobranca(lista[0], loteCob.ano, loteCob.mes) : '';
+
+  const linha = c => {
+    const enviada = enviadas.includes(c.id);
+    const tel = telWhatsapp(c);
+    return `<div style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--border);${enviada?'opacity:.6':''}">
+      <div style="width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;background:${enviada?'var(--green-bg)':tel?'var(--bg4)':'var(--red-bg)'};color:${enviada?'var(--green)':tel?'var(--text3)':'var(--red)'}">${enviada?'✓':tel?'•':'!'}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.nome)}</div>
+        <div style="font-size:11.5px;color:var(--text3)">${brl(c.honorario)} · ${tel ? esc(c.telefone) : '<span style="color:var(--red)">sem telefone</span>'}${enviada ? ' · <span style="color:var(--green)">enviada</span>' : ''}</div>
+      </div>
+      ${tel
+        ? `<button class="btn ${enviada?'btn-secondary':'btn-success'} btn-sm" onclick="enviarCobrancaLote('${c.id}')">${enviada?'Reenviar':'📲 Enviar'}</button>`
+        : `<button class="btn btn-secondary btn-sm" onclick="copiarCobrancaLote('${c.id}')" title="Copiar a mensagem para mandar por outro meio">📋 Copiar</button>
+           <button class="btn btn-secondary btn-sm btn-icon" onclick="closeModal('modal-cob-lote');editarCliente('${c.id}')" title="Cadastrar telefone">✎</button>`}
+    </div>`;
+  };
+
+  document.getElementById('cob-lote-title').textContent = `📲 Cobrar em lote · ${MESES[loteCob.mes]}/${loteCob.ano}`;
+  document.getElementById('cob-lote-body').innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:10px 12px"><div style="font-size:11px;color:var(--text3)">Clientes</div><div style="font-size:18px;font-weight:800">${lista.length}</div></div>
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:10px 12px"><div style="font-size:11px;color:var(--text3)">A receber</div><div style="font-size:18px;font-weight:800">${brl(total)}</div></div>
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:10px 12px"><div style="font-size:11px;color:var(--text3)">Enviadas</div><div style="font-size:18px;font-weight:800;color:var(--green)">${nEnviadas}/${comTel.length}</div></div>
+    </div>
+    ${comTel.length ? `<div style="height:6px;background:var(--bg4);border-radius:6px;overflow:hidden;margin-bottom:14px"><div style="height:100%;width:${Math.round(nEnviadas/comTel.length*100)}%;background:var(--green);transition:width .3s"></div></div>` : ''}
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);margin-bottom:12px;cursor:pointer">
+      <input type="checkbox" ${loteCob.incluirAVencer?'checked':''} onchange="loteCob.incluirAVencer=this.checked;renderCobrancaLote()" style="width:16px;height:16px;accent-color:var(--accent)">
+      Incluir também quem ainda vai vencer neste mês (${cobrar.length})
+    </label>
+    ${!pixOk ? `<div style="font-size:12px;color:var(--yellow);background:var(--yellow-bg);border-radius:10px;padding:8px 12px;margin-bottom:12px">💡 Cadastre a chave PIX em <b>Minha Empresa</b> para ela ir junto na mensagem.</div>` : ''}
+    <div class="card" style="margin-bottom:14px;box-shadow:none">
+      <div class="card-body" style="padding:0;max-height:300px;overflow-y:auto">
+        ${lista.length ? [...comTel, ...semTel].map(linha).join('') : `<div class="empty" style="padding:28px"><div class="empty-icon">🎉</div><div class="empty-text">Ninguém para cobrar neste mês</div></div>`}
+      </div>
+    </div>
+    <details ${loteCob.editando?'open':''} ontoggle="loteCob.editando=this.open" style="background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:10px 14px">
+      <summary style="cursor:pointer;font-size:13px;font-weight:600">✏️ Mensagem que será enviada</summary>
+      <textarea id="cob-lote-msg" class="form-input" style="margin-top:10px;min-height:170px;font-size:13px;line-height:1.5" oninput="salvarMsgCobranca(this.value);document.getElementById('cob-lote-previa').textContent=lista0Previa()">${esc(lerMsgCobranca())}</textarea>
+      <div style="font-size:11px;color:var(--text3);margin-top:6px">Use: {responsavel} {nome} {valor} {mes} {vencimento} {pix} {escritorio}. <a href="#" onclick="event.preventDefault();salvarMsgCobranca('');renderCobrancaLote()">Voltar ao texto padrão</a></div>
+      ${exemplo ? `<div style="font-size:11px;font-weight:700;color:var(--text3);margin:12px 0 6px;text-transform:uppercase;letter-spacing:.6px">Prévia (${esc(lista[0].nome)})</div>
+      <div id="cob-lote-previa" style="white-space:pre-wrap;font-size:12.5px;background:#0b3b2e;color:#e7fff6;border-radius:12px 12px 12px 4px;padding:10px 12px;line-height:1.5">${esc(exemplo)}</div>` : ''}
+    </details>`;
+
+  const btn = document.getElementById('cob-lote-proxima');
+  btn.disabled = !proxima;
+  btn.innerHTML = proxima ? `📲 Enviar próxima: ${esc(proxima.nome.length > 22 ? proxima.nome.slice(0,22)+'…' : proxima.nome)}` : (comTel.length ? '✓ Todas enviadas' : 'Nada para enviar');
+}
+
+function lista0Previa() {
+  const c = listaLoteCobranca()[0];
+  return c ? montarMsgCobranca(c, loteCob.ano, loteCob.mes) : '';
+}
+
+function enviarCobrancaLote(clienteId) {
+  const c = DB.clientes.find(x => x.id === clienteId);
+  if (!c || !telWhatsapp(c)) return;
+  window.open(linkWhatsapp(c, montarMsgCobranca(c, loteCob.ano, loteCob.mes)), '_blank');
+  const enviadas = lerEnviadasLote();
+  if (!enviadas.includes(c.id)) { enviadas.push(c.id); gravarEnviadasLote(enviadas); }
+  renderCobrancaLote();
+}
+
+function enviarProximaCobranca() {
+  const enviadas = lerEnviadasLote();
+  const prox = listaLoteCobranca().find(c => telWhatsapp(c) && !enviadas.includes(c.id));
+  if (prox) enviarCobrancaLote(prox.id);
+}
+
+async function copiarCobrancaLote(clienteId) {
+  const c = DB.clientes.find(x => x.id === clienteId);
+  if (!c) return;
+  const txt = montarMsgCobranca(c, loteCob.ano, loteCob.mes);
+  try { await navigator.clipboard.writeText(txt); showToast('Mensagem copiada!', 'success'); }
+  catch(e) { showToast('Não foi possível copiar automaticamente', 'error'); }
+}
+
+function zerarEnviadasLote() {
+  gravarEnviadasLote([]);
+  renderCobrancaLote();
+  showToast('Lista de enviadas zerada', 'info');
 }
 
 // ============================================================
@@ -2868,7 +3060,7 @@ function renderAlertas() {
     </div>`).join('')}</div>
   </div>` : ''}
   ${honorProx.length ? `<div class="card" style="border-left:3px solid var(--orange)">
-    <div class="card-header"><div class="card-title">💰 Honorários vencendo em breve (${honorProx.length})</div></div>
+    <div class="card-header"><div class="card-title">💰 Honorários vencendo em breve (${honorProx.length})</div>${honorProx.length > 1 ? `<button class="btn btn-primary btn-sm" onclick="abrirCobrancaLote()">📲 Cobrar todos</button>` : ''}</div>
     <div class="card-body" style="padding:8px">${honorProx.map(({c,due,diff}) => `<div class="alert-item">
       <div class="alert-dot" style="background:${diff<=0?'var(--red)':'var(--orange)'}"></div>
       <div class="alert-info"><div class="alert-title">${c.nome}</div><div class="alert-sub">R$ ${c.honorario.toLocaleString('pt-BR',{minimumFractionDigits:2})} · ${labelDia(diff)} (dia ${due.getDate()}) · vale a pena avisar o cliente!</div></div>
